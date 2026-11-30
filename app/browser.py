@@ -70,7 +70,7 @@ class Browser:
 
     def build_command(self, program: str, port: int, mute: bool) -> list:
         cmd = [program, f"--user-data-dir={self.profile_dir}", f"--remote-debugging-port={port}", *KIOSK_FLAGS]
-        if os.path.basename(program).lower() == "msedge.exe":
+        if program.replace("\\", "/").rsplit("/", 1)[-1].lower() == "msedge.exe":
             cmd.append("--edge-kiosk-type=fullscreen")
         if not system.IS_WINDOWS:
             cmd.append("--password-store=basic")  # geen vraag om de sleutelbos te ontgrendelen na automatisch inloggen
