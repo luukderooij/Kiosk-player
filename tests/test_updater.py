@@ -11,7 +11,7 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from app.updater import Updater, UpdateError  # noqa: E402
+from app.updater import UpdateError, Updater  # noqa: E402
 
 SHA_MAIN = "a" * 40
 SHA_TEST = "b" * 40
@@ -65,7 +65,7 @@ class FakeGitHub(Updater):
     def _get(self, url, limit=2 * 1024 ** 2):
         self.raw_requests.append(url)
         if url.endswith(f"/{SHA_TEST}/CHANGELOG.md"):
-            return "# Changelog\n\n- Iets nieuws\n".encode()
+            return b"# Changelog\n\n- Iets nieuws\n"
         raise UpdateError("Niet gevonden op GitHub", 502, not_found=True)
 
 

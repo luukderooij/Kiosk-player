@@ -2,15 +2,21 @@
 
 Alle merkbare wijzigingen aan Kiosk Player staan in dit bestand. Het nieuwste staat bovenaan.
 
-De indeling volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/). Bij elke wijziging staat de commit tussen haakjes. Die zie je ook in **Instellingen → Software-update** bij de geïnstalleerde versie.
+De indeling volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/). De versienummers volgen [semantic versioning](https://semver.org/lang/nl/):
 
-## [Nog niet uitgebracht]
+- **Major** (3.0.0): je moet zelf iets doen, zoals de installatie opnieuw uitvoeren. Dat staat er dan bij.
+- **Minor** (2.1.0): er is iets bijgekomen. Bijwerken via de website is genoeg.
+- **Patch** (2.0.1): alleen oplossingen.
 
-Alles hieronder staat op `main`, maar heeft nog geen eigen versienummer. Het programma noemt zichzelf nog versie 1.0.
+Elke versie staat ook als release op [GitHub](https://github.com/luukderooij/Kiosk-player/releases). Welke versie er draait, zie je in **Instellingen → Over deze kiosk**.
+
+## [2.0.0] - 2026-11-26
+
+Voer na het bijwerken de installatie één keer opnieuw uit, met de nieuwe regel uit de README. Dan krijg je het verwijderscript en werkt bijwerken via de website. Media, wachtrijen, planning en wachtwoord blijven bewaard.
 
 ### Toegevoegd
 
-- **Verwijderen zonder de installatiemap.** Het installatiescript zet nu een verwijderscript op de kiosk. Op Ubuntu verwijder je met `sudo kiosk-player-uninstall`. Op Windows staat Kiosk Player in **Instellingen → Apps**, en daar verwijder je het zoals elk ander programma. Bij een installatie in één regel bleef er voorheen geen verwijderscript achter. Voer de installatie één keer opnieuw uit om het te krijgen.
+- **Verwijderen zonder de installatiemap.** Het installatiescript zet nu een verwijderscript op de kiosk. Op Ubuntu verwijder je met `sudo kiosk-player-uninstall`. Op Windows staat Kiosk Player in **Instellingen → Apps**, en daar verwijder je het zoals elk ander programma. Bij een installatie in één regel bleef er voorheen geen verwijderscript achter. Voer de installatie één keer opnieuw uit om het te krijgen. (`762bdfc`)
 - **Changelog in de webinterface.** Met **Wat is er nieuw** in het paneel Software-update lees je de changelog van de gekozen branch voordat je bijwerkt. Bij **Over deze kiosk** staat de changelog van de versie die nu draait. (`46a0826`)
 - **Installeren in één regel.** Op Ubuntu met `curl … | bash`, op Windows met `irm … | iex` in PowerShell of via cmd. Met `KIOSK_BRANCH` en `KIOSK_PORT` kies je een andere branch of poort. Na zo'n installatie weet het paneel Software-update meteen welke versie er draait. Zie *Snel installeren* in de README. (`369d1b7`)
 - **Windows 10 en 11** worden ondersteund, naast Ubuntu 24.04. `install.ps1` installeert zonder administratorrechten, haalt Python, VLC en ffmpeg op met winget, en start Kiosk Player bij het inloggen via de geplande taak *Kiosk Player*. `uninstall.ps1` verwijdert het weer. Op de pagina Instellingen staan het systeem en de gevonden vlc.exe; het veld Display staat daar alleen nog op Ubuntu. (`a21c426`)
@@ -19,8 +25,10 @@ Alles hieronder staat op `main`, maar heeft nog geen eigen versienummer. Het pro
 
 ### Gewijzigd
 
+- **De installatiescripts staan nu in de map `scripts/`.** De regels om in één keer te installeren zijn daardoor veranderd: het adres eindigt nu op `/main/scripts/get.sh` of `/main/scripts/get.ps1`. De oude adressen werken niet meer. Installeer je vanuit een download, gebruik dan `sudo ./scripts/install.sh` of `.\scripts\install.ps1`.
+- **Versienummers** volgen nu semantic versioning, en elke versie verschijnt als release op GitHub. Na versie 1.0 is dit versie 2.0.0.
 - De pagina **Nu** en de rest van de webinterface blijven reageren terwijl VLC start of stopt. Voorheen kon de interface daarbij een paar seconden vastlopen. (`73ca6b6`)
-- `install.sh` maakt de kioskgebruiker eigenaar van `/opt/kiosk-player`, zodat bijwerken via de website kan. Op een bestaande installatie moet je daarvoor eenmalig `sudo ./install.sh` opnieuw uitvoeren. (`8fb2345`)
+- `install.sh` maakt de kioskgebruiker eigenaar van `/opt/kiosk-player`, zodat bijwerken via de website kan. Op een bestaande installatie moet je daarvoor eenmalig de installatie opnieuw uitvoeren. (`8fb2345`)
 
 ### Opgelost
 
@@ -46,5 +54,5 @@ Eerste versie. (`2d6be57`)
 - VLC bedienen: vorige, pauze, volgende, stop en herstart. Stopt VLC onverwacht, dan start Kiosk Player hem opnieuw.
 - Installatie met `install.sh` als systemd-dienst, en verwijderen met `uninstall.sh`.
 
-[Nog niet uitgebracht]: https://github.com/luukderooij/Kiosk-player/compare/2d6be57...main
+[2.0.0]: https://github.com/luukderooij/Kiosk-player/releases/tag/v2.0.0
 [1.0]: https://github.com/luukderooij/Kiosk-player/commit/2d6be57

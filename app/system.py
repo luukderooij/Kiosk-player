@@ -184,8 +184,7 @@ def not_supervised_message() -> str:
 
 
 def reinstall_hint() -> str:
-    return "Voer op de kiosk eenmalig install.ps1 opnieuw uit." if IS_WINDOWS else \
-        "Voer op de kiosk eenmalig sudo ./install.sh opnieuw uit."
+    return "Voer op de kiosk eenmalig de installatie opnieuw uit, met de regel uit de README."
 
 
 def rename(src: str, dst: str, attempts: int = 10) -> None:

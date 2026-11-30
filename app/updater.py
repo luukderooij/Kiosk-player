@@ -323,7 +323,7 @@ class Updater:
                 raise UpdateError(f"Deze versie is geen geldige Kiosk Player: {rel} ontbreekt")
         if not os.path.isfile(os.path.join(root, "app", "updater.py")):
             raise UpdateError("Deze versie heeft nog geen update via de website. "
-                              "Installeer hem met install.sh als je hem echt wilt.")
+                              "Installeer hem met het installatiescript als je hem echt wilt.")
         app_dir = os.path.join(root, "app")
         for folder, _dirs, files in os.walk(app_dir):
             for name in files:

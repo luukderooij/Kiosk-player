@@ -1,4 +1,4 @@
-"""Kiosk Player — webinterface om VLC op een Ubuntu-kiosk te beheren."""
+"""Kiosk Player — webinterface om VLC op de kiosk te beheren."""
 from __future__ import annotations
 
 import getpass
@@ -20,15 +20,15 @@ from datetime import date, datetime, timedelta
 from flask import Flask, abort, jsonify, redirect, request, send_file, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from . import __version__ as VERSION
 from . import system
 from .controller import Controller
 from .media import ALLOWED_EXT, MediaLibrary, kind_of
 from .player import Player
 from .schedule import parse_hm, timeline
 from .store import Config, Store, new_id
-from .updater import Updater, UpdateError
+from .updater import UpdateError, Updater
 
-VERSION = "1.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
 log = logging.getLogger("kiosk")
@@ -288,9 +288,9 @@ def create_app(data_dir: str) -> Flask:
             if path.startswith("/api/"):
                 return jsonify(error="Niet ingelogd"), 401
             return redirect("/login")
-        if path.startswith("/api/") and request.method in ("POST", "PUT", "DELETE"):
-            if request.headers.get("X-Requested-With") != "kiosk":
-                return jsonify(error="Verzoek geweigerd"), 403
+        if (path.startswith("/api/") and request.method in ("POST", "PUT", "DELETE")
+                and request.headers.get("X-Requested-With") != "kiosk"):
+            return jsonify(error="Verzoek geweigerd"), 403
         return None
 
     @app.errorhandler(ApiError)
@@ -410,7 +410,8 @@ def create_app(data_dir: str) -> Flask:
     def api_upload():
         raw_name = urllib.parse.unquote(request.headers.get("X-Filename", ""))
         if not raw_name or not kind_of(raw_name):
-            raise ApiError("Dit bestandstype wordt niet ondersteund. Gebruik video (mp4, mkv, mov, …) of afbeeldingen (png, jpg, …)")
+            raise ApiError("Dit bestandstype wordt niet ondersteund. "
+                           "Gebruik video (mp4, mkv, mov, …) of afbeeldingen (png, jpg, …)")
         length = request.content_length
         if length is None:
             raise ApiError("Bestandsgrootte ontbreekt", 411)

@@ -4,7 +4,17 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Ruff
+        run: pipx run ruff==0.17.6 check --output-format github
+
   linux:
     # Zelfde Ubuntu en apt-pakketten als op de kiosk, dus geen pip.
     runs-on: ubuntu-24.04
@@ -15,7 +25,7 @@ jobs:
       - name: Tests
         run: python3 -m pytest tests/ -v
       - name: Shellscripts controleren
-        run: bash -n install.sh && bash -n uninstall.sh && bash -n get.sh
+        run: for f in scripts/*.sh; do bash -n "$f" || exit 1; done
 
   windows:
     # Zelfde opzet als install.ps1: Python met Flask en waitress via pip.
@@ -33,11 +43,33 @@ jobs:
         shell: powershell
         run: |
           $failed = $false
-          foreach ($f in 'install.ps1', 'uninstall.ps1', 'get.ps1') {
+          foreach ($f in Get-ChildItem scripts -Filter *.ps1) {
             $errs = $null
-            [void][Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$null, [ref]$errs)
-            $nonAscii = @([IO.File]::ReadAllBytes((Resolve-Path $f)) | Where-Object { $_ -gt 127 }).Count
-            Write-Host "$f : parsefouten=$($errs.Count) niet-ASCII=$nonAscii"
+            [void][Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errs)
+            $nonAscii = @([IO.File]::ReadAllBytes($f.FullName) | Where-Object { $_ -gt 127 }).Count
+            Write-Host "$($f.Name) : parsefouten=$($errs.Count) niet-ASCII=$nonAscii"
             if ($errs.Count -or $nonAscii) { $failed = $true; $errs | ForEach-Object { Write-Host $_ } }
           }
           if ($failed) { exit 1 }
+
+  release:
+    # Na geslaagde controles op main: release vX.Y.Z maken als die er nog niet is.
+    # Het nummer komt uit app/__init__.py, de tekst uit die sectie van CHANGELOG.md.
+    needs: [lint, linux, windows]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Release maken
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(python3 .github/release_notes.py --version)"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "Release v$version bestaat al, niets te doen."
+            exit 0
+          fi
+          python3 .github/release_notes.py "$version" > notes.md
+          gh release create "v$version" --target "$GITHUB_SHA" --title "Kiosk Player $version" --notes-file notes.md

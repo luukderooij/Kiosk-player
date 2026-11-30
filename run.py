@@ -92,7 +92,7 @@ def guard_update(base=HERE, healthy_after=HEALTHY_AFTER):
 # --- supervisor (Windows) ------------------------------------------------------------
 def _lock_single_instance(path):
     """Houd een vergrendeld bestand open; None als een andere supervisor al draait."""
-    f = open(path, "a+b")
+    f = open(path, "a+b")  # noqa: SIM115 - blijft bewust open zolang de supervisor draait
     try:
         if os.name == "nt":
             import msvcrt

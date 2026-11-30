@@ -9,7 +9,7 @@ Je hebt er geen ssh-commando's meer voor nodig.
 - **Nu**: zie wat er op het scherm staat en bedien VLC met vorige, pauze, volgende, stop en herstart. Je kunt ook direct een wachtrij starten.
 - Stopt VLC onverwacht, dan start Kiosk Player hem vanzelf opnieuw.
 
-Wat er per versie veranderd is, staat in de [changelog](CHANGELOG.md). Die lees je ook in de webinterface, onder **Instellingen**.
+Wat er per versie veranderd is, staat in de [changelog](CHANGELOG.md) en bij de [releases](https://github.com/luukderooij/Kiosk-player/releases) op GitHub. De changelog lees je ook in de webinterface, onder **Instellingen**. De versienummers volgen [semantic versioning](https://semver.org/lang/nl/): verandert het eerste getal, zoals van 2.x naar 3.0.0, dan moet je zelf iets doen. Wat precies, staat in de changelog.
 
 ---
 
@@ -20,19 +20,19 @@ Plak één regel in een terminal op de kiosk. Kiosk Player wordt dan gedownload 
 **Ubuntu** (in een terminal, als de kioskgebruiker; sudo vraagt om je wachtwoord):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/luukderooij/Kiosk-player/main/get.sh | bash
+curl -fsSL https://raw.githubusercontent.com/luukderooij/Kiosk-player/main/scripts/get.sh | bash
 ```
 
 **Windows, PowerShell** (in een gewoon PowerShell-venster, als de kioskgebruiker):
 
 ```powershell
-irm https://raw.githubusercontent.com/luukderooij/Kiosk-player/main/get.ps1 | iex
+irm https://raw.githubusercontent.com/luukderooij/Kiosk-player/main/scripts/get.ps1 | iex
 ```
 
 **Windows, opdrachtprompt (cmd)** of via Windows-toets + R:
 
 ```bat
-powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/luukderooij/Kiosk-player/main/get.ps1 | iex"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/luukderooij/Kiosk-player/main/scripts/get.ps1 | iex"
 ```
 
 Wil je een andere branch of poort, zet dan eerst een omgevingsvariabele:
@@ -60,10 +60,10 @@ sudo kiosk-player-uninstall
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\KioskPlayer\uninstall.ps1"
 ```
 
-> Heb je Kiosk Player geïnstalleerd vóór de versie die het verwijderscript neerzet (zie de [changelog](CHANGELOG.md))? Voer dan eerst de installatieregel hierboven nog een keer uit. Of download het verwijderscript los: op Ubuntu `curl -fsSLO https://raw.githubusercontent.com/luukderooij/Kiosk-player/main/uninstall.sh && sudo bash uninstall.sh`, op Windows `irm https://raw.githubusercontent.com/luukderooij/Kiosk-player/main/uninstall.ps1 -OutFile $env:TEMP\uninstall.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\uninstall.ps1`.
+> Heb je Kiosk Player geïnstalleerd vóór de versie die het verwijderscript neerzet (zie de [changelog](CHANGELOG.md))? Voer dan eerst de installatieregel hierboven nog een keer uit. Of download het verwijderscript los: op Ubuntu `curl -fsSLO https://raw.githubusercontent.com/luukderooij/Kiosk-player/main/scripts/uninstall.sh && sudo bash uninstall.sh`, op Windows `irm https://raw.githubusercontent.com/luukderooij/Kiosk-player/main/scripts/uninstall.ps1 -OutFile $env:TEMP\uninstall.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\uninstall.ps1`.
 
 > Een script van internet direct uitvoeren betekent dat je de inhoud vertrouwt. Wil je het eerst lezen, download het dan, bekijk het, en voer het daarna uit:
-> `curl -fsSLO https://raw.githubusercontent.com/luukderooij/Kiosk-player/main/get.sh && less get.sh && bash get.sh`
+> `curl -fsSLO https://raw.githubusercontent.com/luukderooij/Kiosk-player/main/scripts/get.sh && less get.sh && bash get.sh`
 
 ---
 
@@ -76,7 +76,7 @@ scp kiosk-player.zip protectiepartners@ip-adres-ubuntu:~
 ssh -t protectiepartners@ip-adres-ubuntu
 unzip kiosk-player.zip
 cd kiosk-player
-sudo ./install.sh protectiepartners
+sudo ./scripts/install.sh protectiepartners
 ```
 
 Het script doet het volgende:
@@ -91,7 +91,7 @@ Het script doet het volgende:
 
 Daarna open je in de browser **http://ip-adres-ubuntu:8080**.
 
-Wil je een andere poort, start het script dan zo: `sudo KIOSK_PORT=8090 ./install.sh protectiepartners`
+Wil je een andere poort, start het script dan zo: `sudo KIOSK_PORT=8090 ./scripts/install.sh protectiepartners`
 
 > **Let op:** Kiosk Player sluit bij het starten andere VLC-vensters van deze gebruiker. Zo stopt ook de video die je eerder met de hand via ssh startte, en komen er geen twee video's over elkaar. Gebruik je oude ssh-commando daarom niet meer naast Kiosk Player. Wil je dit gedrag niet, zet het dan uit onder **Instellingen**.
 
@@ -105,13 +105,13 @@ Bijwerken kan via **Instellingen → Software-update**. Je ziet daar welke versi
 
 Start een nieuwe versie niet goed op, dan zet Kiosk Player na drie pogingen vanzelf de vorige versie terug. Dat zie je daarna als melding in het paneel. Je media, wachtrijen, planning en wachtwoord blijven bij elke update bewaard.
 
-> Werkt de knop niet en staat er dat de programmamap niet schrijfbaar is? Dan is Kiosk Player geïnstalleerd met een oudere versie van het script. Voer eenmalig `sudo ./install.sh protectiepartners` uit met deze versie, daarna werkt bijwerken via de website.
+> Werkt de knop niet en staat er dat de programmamap niet schrijfbaar is? Dan is Kiosk Player geïnstalleerd met een oudere versie van het script. Voer eenmalig `sudo ./scripts/install.sh protectiepartners` uit met deze versie, daarna werkt bijwerken via de website.
 
 Dit werkt op Ubuntu en op Windows hetzelfde.
 
 ### Bijwerken met het installatiescript
 
-Pak de nieuwe versie uit en voer `sudo ./install.sh protectiepartners` opnieuw uit. Op Windows is dat `install.ps1`. Je media, wachtrijen, planning en wachtwoord blijven bewaard. Dit is nodig als een nieuwe versie andere pakketten nodig heeft, of als `run.py`, het installatiescript of de dienst is veranderd. De website werkt alleen de map `app/` bij.
+Pak de nieuwe versie uit en voer `sudo ./scripts/install.sh protectiepartners` opnieuw uit. Op Windows is dat `scripts\install.ps1`. Je media, wachtrijen, planning en wachtwoord blijven bewaard. Dit is nodig als een nieuwe versie andere pakketten nodig heeft, of als `run.py`, het installatiescript of de dienst is veranderd. De website werkt alleen de map `app/` bij.
 
 ---
 
@@ -120,7 +120,7 @@ Pak de nieuwe versie uit en voer `sudo ./install.sh protectiepartners` opnieuw u
 Kiosk Player werkt op Windows 10 en 11. Log op de kiosk-pc in als de gebruiker die het scherm toont. Kopieer de map naar die pc, pak hem uit, en open in die map een gewoon PowerShell-venster, dus **niet** als administrator:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
 ```
 
 Het script doet het volgende:
@@ -134,7 +134,7 @@ Het script doet het volgende:
 7. Het zet poort 8080 open in de firewall, alleen voor het eigen netwerk (profiel *Privé* of *Domein*). Daarvoor vraagt Windows om toestemming.
 8. Het vraagt of het scherm en de slaapstand nooit automatisch uit moeten gaan. Voor een kiosk is dat aan te raden.
 
-Daarna open je in de browser **http://ip-adres-van-de-pc:8080**. Een andere poort kies je zo: `powershell -ExecutionPolicy Bypass -File .\install.ps1 -Port 8090`
+Daarna open je in de browser **http://ip-adres-van-de-pc:8080**. Een andere poort kies je zo: `powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Port 8090`
 
 Nog twee instellingen in Windows:
 - **Automatisch inloggen.** VLC heeft een bureaublad nodig, dus de kioskgebruiker moet na het opstarten ingelogd zijn. Zet automatisch inloggen aan via `netplwiz`, of via Instellingen → Accounts → Aanmeldingsopties.
@@ -256,4 +256,5 @@ Sommige formaten, zoals mkv, spelen niet in elke browser. VLC op de kiosk speelt
 - VLC wordt gestart als `cvlc --fullscreen --loop …`, op Windows als `vlc.exe --intf=dummy --fullscreen …`. Daarbij komt `--extraintf=http`, zodat vorige, volgende en pauze werken en de pagina Nu ziet wat er speelt. De weergavetijd per afbeelding wordt per bestand meegegeven met `:image-duration=N`.
 - Elke 5 seconden bepaalt de planner wat er hoort te spelen. Is dat iets anders dan wat VLC speelt, dan start hij VLC opnieuw met de juiste lijst. Een wissel in de planning kan dus tot 5 seconden later op het scherm komen.
 - Wijzig je een wachtrij die op dat moment speelt, dan start VLC direct opnieuw met de nieuwe inhoud.
+- De installatiescripts staan in `scripts/`, het programma in `app/` en de tests in `tests/`. Het versienummer staat in `app/__init__.py`. Na een push naar `main` met een nieuw versienummer maakt GitHub vanzelf de release.
 - De tests voer je uit met `python3 -m pytest tests/`. Op Ubuntu heb je daarvoor `python3-pytest` nodig. GitHub voert ze bij elke push automatisch uit, op Ubuntu en op Windows.

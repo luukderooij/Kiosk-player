@@ -1,6 +1,6 @@
 # Kiosk Player in een keer downloaden en installeren op Windows 10/11.
 #
-#   irm https://raw.githubusercontent.com/luukderooij/Kiosk-player/main/get.ps1 | iex
+#   irm https://raw.githubusercontent.com/luukderooij/Kiosk-player/main/scripts/get.ps1 | iex
 #
 # Opties via omgevingsvariabelen (zet ze in hetzelfde venster voor je de regel uitvoert):
 #   $env:KIOSK_BRANCH = 'test-branch'   een andere branch installeren (standaard main)
@@ -38,7 +38,7 @@
         $src = Get-ChildItem $tmp -Directory | Select-Object -First 1
         $env:KIOSK_GIT_SHA = $sha
         $env:KIOSK_GIT_BRANCH = $branch
-        $psArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $src.FullName 'install.ps1'))
+        $psArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $src.FullName 'scripts\install.ps1'))
         if ($env:KIOSK_PORT) { $psArgs += @('-Port', $env:KIOSK_PORT) }
         & powershell.exe @psArgs
         if ($LASTEXITCODE -ne 0) { Write-Host "De installatie is niet gelukt (code $LASTEXITCODE)." -ForegroundColor Red }

@@ -9,8 +9,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from werkzeug.security import generate_password_hash  # noqa: E402
 
-from app.server import ApiError, create_app, validate_extra_args, validate_vlc_command  # noqa: E402
 from app import system  # noqa: E402
+from app.server import ApiError, create_app, validate_extra_args, validate_vlc_command  # noqa: E402
 from app.store import Config  # noqa: E402
 
 H = {"X-Requested-With": "kiosk"}
@@ -119,7 +119,7 @@ def test_set_password_from_pipe_handles_bom_and_crlf(tmp_path, raw):
     env = dict(os.environ, KIOSK_DATA_DIR=str(tmp_path))
     run_py = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "run.py")
     subprocess.run([sys.executable, run_py, "set-password"], input=raw, env=env, check=True, capture_output=True)
-    h = json.load(open(tmp_path / "config.json"))["password_hash"]
+    h = json.loads((tmp_path / "config.json").read_text())["password_hash"]
     assert check_password_hash(h, "wachtwoord-é-test")
 
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Kiosk Player in één keer downloaden en installeren op Ubuntu 24.04.
 #
-#   curl -fsSL https://raw.githubusercontent.com/luukderooij/Kiosk-player/main/get.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/luukderooij/Kiosk-player/main/scripts/get.sh | bash
 #
 # Opties via omgevingsvariabelen:
 #   KIOSK_BRANCH=test-branch   een andere branch installeren (standaard main)
@@ -46,8 +46,8 @@ INPUT=/dev/null
 if [[ -r /dev/tty ]] && { : < /dev/tty; } 2>/dev/null; then INPUT=/dev/tty; fi
 
 if [[ $EUID -eq 0 ]]; then
-  env "${ENVVARS[@]}" bash "$SRC/install.sh" "$KIOSK_USER" < "$INPUT"
+  env "${ENVVARS[@]}" bash "$SRC/scripts/install.sh" "$KIOSK_USER" < "$INPUT"
 else
   echo "==> Installeren (sudo vraagt om je wachtwoord)"
-  sudo env "${ENVVARS[@]}" bash "$SRC/install.sh" "$KIOSK_USER" < "$INPUT"
+  sudo env "${ENVVARS[@]}" bash "$SRC/scripts/install.sh" "$KIOSK_USER" < "$INPUT"
 fi

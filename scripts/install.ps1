@@ -1,8 +1,8 @@
 <#
 Kiosk Player installeren of bijwerken op Windows 10/11.
 
-  powershell -ExecutionPolicy Bypass -File .\install.ps1
-  powershell -ExecutionPolicy Bypass -File .\install.ps1 -Port 8090
+  powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
+  powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Port 8090
 
 Voer dit uit als de gebruiker die op het scherm is ingelogd, in een gewoon
 PowerShell-venster (niet "Als administrator"). Voor de firewall en VLC vraagt
@@ -16,7 +16,8 @@ param(
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'KioskPlayer')
 )
 $ErrorActionPreference = 'Stop'
-$Src = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Scripts = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Src = Split-Path -Parent $Scripts   # de projectmap, met app en run.py
 $DataDir = Join-Path $env:USERPROFILE 'kiosk-player'
 $TaskName = 'Kiosk Player'
 $User = "$env:USERDOMAIN\$env:USERNAME"
@@ -111,7 +112,7 @@ foreach ($name in 'app', 'app.prev', 'app.failed', 'app.swap', '.staging') {
 Remove-Item -Force (Join-Path $InstallDir 'update-state.json') -ErrorAction SilentlyContinue
 Copy-Item -Recurse (Join-Path $Src 'app') $InstallDir
 Copy-Item (Join-Path $Src 'run.py') $InstallDir
-Copy-Item -Force (Join-Path $Src 'uninstall.ps1') $InstallDir
+Copy-Item -Force (Join-Path $Scripts 'uninstall.ps1') $InstallDir
 $changelog = Join-Path $Src 'CHANGELOG.md'   # getoond in de webinterface
 if (Test-Path $changelog) { Copy-Item $changelog (Join-Path $InstallDir 'app') }
 Get-ChildItem $InstallDir -Recurse -Directory -Filter __pycache__ -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force

@@ -130,7 +130,8 @@ class Controller:
                 path = self.media.path_for(it.get("file", ""))
                 if not path:
                     self.warn_once(f"missing:{q['id']}:{it.get('file')}",
-                                   f"Bestand '{it.get('file')}' in wachtrij '{q['name']}' ontbreekt en wordt overgeslagen")
+                                   f"Bestand '{it.get('file')}' in wachtrij '{q['name']}' ontbreekt "
+                                   "en wordt overgeslagen")
                     continue
                 kind = kind_of(path)
                 items.append((path, kind, it.get("duration") if kind == "image" else None))

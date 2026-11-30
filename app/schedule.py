@@ -13,9 +13,11 @@ Is er geen regel actief, dan speelt de standaard-wachtrij (of niets).
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime, time as dtime, timedelta
-from typing import Iterable, Optional
+from datetime import date, datetime, timedelta
+from datetime import time as dtime
+from itertools import pairwise
 
 UNBOUNDED_SPAN = 10**6
 
@@ -23,10 +25,10 @@ UNBOUNDED_SPAN = 10**6
 @dataclass
 class Slot:
     key: str                      # stabiele sleutel voor dit tijdvak
-    queue_id: Optional[str]
-    rule_id: Optional[str] = None
-    start: Optional[datetime] = None
-    end: Optional[datetime] = None
+    queue_id: str | None
+    rule_id: str | None = None
+    start: datetime | None = None
+    end: datetime | None = None
 
     @property
     def source(self) -> str:
@@ -48,7 +50,7 @@ def parse_hm(value: str) -> int:
     return h * 60 + m
 
 
-def _date(value) -> Optional[date]:
+def _date(value) -> date | None:
     if not value:
         return None
     if isinstance(value, date):
@@ -82,7 +84,7 @@ def _span(rule: dict) -> int:
     return UNBOUNDED_SPAN
 
 
-def resolve(rules: Iterable[dict], default_queue: Optional[str], t: datetime,
+def resolve(rules: Iterable[dict], default_queue: str | None, t: datetime,
             valid_queue_ids: set) -> Slot:
     candidates = []
     for rule in rules:
@@ -106,7 +108,7 @@ def resolve(rules: Iterable[dict], default_queue: Optional[str], t: datetime,
     return Slot(key="none", queue_id=None)
 
 
-def timeline(rules: list, default_queue: Optional[str], t0: datetime, t1: datetime,
+def timeline(rules: list, default_queue: str | None, t0: datetime, t1: datetime,
              valid_queue_ids: set) -> list:
     """Effectief programma tussen t0 en t1 als lijst aaneengesloten segmenten."""
     bounds = {t0, t1}
@@ -123,7 +125,7 @@ def timeline(rules: list, default_queue: Optional[str], t0: datetime, t1: dateti
         day += timedelta(days=1)
     points = sorted(bounds)
     segments = []
-    for a, b in zip(points, points[1:]):
+    for a, b in pairwise(points):
         slot = resolve(rules, default_queue, a, valid_queue_ids)
         if segments and segments[-1]["key"] == slot.key:
             segments[-1]["end"] = b
@@ -133,7 +135,7 @@ def timeline(rules: list, default_queue: Optional[str], t0: datetime, t1: dateti
     return segments
 
 
-def upcoming_changes(rules: list, default_queue: Optional[str], now: datetime,
+def upcoming_changes(rules: list, default_queue: str | None, now: datetime,
                      valid_queue_ids: set, days: int = 8, limit: int = 6) -> list:
     """De eerstvolgende momenten waarop er iets anders op het scherm komt."""
     segs = timeline(rules, default_queue, now, now + timedelta(days=days), valid_queue_ids)

@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 # Kiosk Player installeren of bijwerken op Ubuntu 24.04.
 #
-#   sudo ./install.sh                  # vraagt naar de kioskgebruiker als dat nodig is
-#   sudo ./install.sh protectiepartners
-#   sudo KIOSK_PORT=8090 ./install.sh  # andere webpoort (standaard 8080)
+#   sudo ./scripts/install.sh                  # vraagt naar de kioskgebruiker als dat nodig is
+#   sudo ./scripts/install.sh protectiepartners
+#   sudo KIOSK_PORT=8090 ./scripts/install.sh  # andere webpoort (standaard 8080)
 #
 # Opnieuw draaien werkt het programma bij; media, wachtrijen en planning blijven bewaard.
 set -euo pipefail
 
 if [[ $EUID -ne 0 ]]; then
-  echo "Start dit script met sudo:  sudo ./install.sh" >&2
+  echo "Start dit script met sudo:  sudo ./scripts/install.sh" >&2
   exit 1
 fi
 
-SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SRC="$(dirname "$SCRIPTS")"   # de projectmap, met app/ en run.py
 KIOSK_USER="${1:-${SUDO_USER:-}}"
 if [[ -z "$KIOSK_USER" || "$KIOSK_USER" == "root" ]]; then
   read -rp "Onder welke gebruiker draait het scherm (de gebruiker die automatisch inlogt)? " KIOSK_USER
@@ -58,7 +59,7 @@ with open(path, "w") as f:
 PY
 # Verwijderscript buiten de programmamap en van root: het draait met sudo, dus de kioskgebruiker
 # (eigenaar van $APP_DIR) mag het niet kunnen aanpassen.
-install -o root -g root -m 755 "$SRC/uninstall.sh" /usr/local/sbin/kiosk-player-uninstall
+install -o root -g root -m 755 "$SCRIPTS/uninstall.sh" /usr/local/sbin/kiosk-player-uninstall
 # De kioskgebruiker is eigenaar, zodat de update via de website app/ kan vervangen.
 chown -R "$KIOSK_USER:$KIOSK_GROUP" "$APP_DIR"
 chmod -R u+rwX,go+rX "$APP_DIR"

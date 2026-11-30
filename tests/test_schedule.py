@@ -2,6 +2,7 @@
 import os
 import sys
 from datetime import datetime
+from itertools import pairwise
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -88,7 +89,7 @@ def test_timeline_segments_are_contiguous_and_merged():
     segs = timeline(rules, "main", t0, t1, Q)
     assert [(s["start"].hour, s["queue_id"]) for s in segs] == [(0, "main"), (12, "promo"), (13, "main")]
     assert segs[0]["start"] == t0 and segs[-1]["end"] == t1
-    for a, b in zip(segs, segs[1:]):
+    for a, b in pairwise(segs):
         assert a["end"] == b["start"]
 
 

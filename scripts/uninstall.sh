@@ -3,7 +3,7 @@
 #
 #   sudo kiosk-player-uninstall           # verwijdert het programma, bewaart media en instellingen
 #   sudo kiosk-player-uninstall --alles   # verwijdert ook de gegevensmap met alle media
-#   sudo ./uninstall.sh [--alles]         # hetzelfde, vanuit de uitgepakte map
+#   sudo ./scripts/uninstall.sh [--alles]      # hetzelfde, vanuit de uitgepakte map
 set -euo pipefail
 
 if [[ $EUID -ne 0 ]]; then
