@@ -167,6 +167,8 @@ Kies in een wachtrij **Webpagina toevoegen**, vul het adres in en kies hoeveel s
 - Elke pagina blijft op de achtergrond open in een eigen tabblad. Komt hij aan de beurt, dan staat hij er meteen, zonder te laden.
 - **Inloggen**: zet de pagina in een wachtrij, start die op de pagina **Nu**, en log op de kiosk zelf in met een toetsenbord en muis. De browser onthoudt dat, ook na een herstart. Zet geen wachtwoord in het adres; dat weigert Kiosk Player.
 - Adressen op het eigen netwerk werken ook, bijvoorbeeld `http://192.168.1.20:3000`.
+- Elke pagina staat op het volledige scherm, zonder adresbalk.
+- **Cookiemeldingen** accepteert Kiosk Player automatisch. Hij klikt op "Alles accepteren" of een vergelijkbare knop, in het Nederlands, Engels of Duits, en kent de bekende cookiepakketten. Zit de melding in een venster van een ander domein, dan lukt dat niet altijd. Klik hem dan één keer met de hand weg op de kiosk; de browser onthoudt de keuze. Wil je dit niet, zet dan **Cookiemeldingen automatisch accepteren** uit onder **Instellingen**.
 - Met **Vorige** en **Volgende** op de pagina **Nu** blader je door de wachtrij. Pauzeren kan bij een webpagina niet.
 - **Geen browser gevonden?** Dan worden webpagina's overgeslagen en speelt de rest van de wachtrij gewoon. Onder **Instellingen → Over deze kiosk** zie je welke browser Kiosk Player gebruikt. Op Ubuntu installeert Kiosk Player Chromium zelf. Staat er in het logboek dat dit niet kan, voer de installatie dan één keer opnieuw uit, of installeer het met `sudo snap install chromium`.
 

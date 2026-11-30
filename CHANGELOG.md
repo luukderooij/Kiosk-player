@@ -15,6 +15,8 @@ Elke versie staat ook als release op [GitHub](https://github.com/luukderooij/Kio
 ### Toegevoegd
 
 - **Webpagina's in een wachtrij.** Met **Webpagina toevoegen** zet je een website tussen je video's en afbeeldingen, met het aantal seconden dat hij in beeld blijft. De pagina draait live in een browser op de kiosk: Microsoft Edge op Windows, Chromium op Ubuntu. Animaties en dashboards die zichzelf verversen werken dus gewoon. Pagina's met inloggen kunnen ook: log één keer in op de kiosk zelf, en de browser onthoudt het. Op de pagina **Nu** zie je welke webpagina er staat, en met **Vorige** en **Volgende** blader je erdoorheen.
+- Webpagina's staan **op het volledige scherm**, zonder adresbalk.
+- **Cookiemeldingen worden automatisch geaccepteerd.** Kiosk Player klikt op "Alles accepteren" of een vergelijkbare knop, zodat de melding niet voor de pagina blijft staan. Zit de melding in een venster van een ander domein, dan lukt dat niet altijd. Klik hem dan één keer met de hand weg op de kiosk; de browser onthoudt de keuze. Dit staat standaard aan en is uit te zetten onder **Instellingen**.
 - Onder **Instellingen → Over deze kiosk** staat welke browser Kiosk Player gebruikt.
 - **Ontbrekende onderdelen installeert Kiosk Player op Ubuntu zelf**, ook na een update via de website. Ontbreekt VLC, ffmpeg of Chromium, dan installeert hij het op de achtergrond. In het logboek op de pagina **Nu** zie je hoe dat gaat. Dat kan alleen voor een vaste lijst onderdelen; het installatiescript zet die lijst in een bestand van root. Bij het verwijderen verdwijnt hij weer.
 

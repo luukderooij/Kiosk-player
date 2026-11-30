@@ -3,7 +3,12 @@
 De browser blijft schermvullend open zolang de wachtrij webpagina's bevat. Elke pagina staat in
 een eigen tabblad, zodat hij geladen en live blijft; tonen is alleen dat tabblad naar voren halen.
 VLC speelt video's en afbeeldingen erboven (--video-on-top). Stopt VLC, dan is de pagina meteen
-te zien. Bediening via de DevTools-HTTP-interface op 127.0.0.1 (/json/...), zonder websocket.
+te zien. Bediening via DevTools op 127.0.0.1: de HTTP-interface (/json/...) voor de lijst, wisselen
+en sluiten, en het protocol over een websocket (cdp.py) voor nieuwe tabbladen, volledig scherm en
+het wegklikken van cookiemeldingen (consent.js).
+
+Bij elke keer tonen zet Kiosk Player het venster op volledig scherm, ook als de browser de
+kioskmodus niet (goed) oppakt: Edge opende nieuwe pagina's anders soms als half venster met adresbalk.
 
 Het profiel staat in de gegevensmap (browser/). Log je daar één keer in op een pagina, dan blijft
 dat bewaard, net als in een gewone browser.
@@ -20,13 +25,18 @@ import urllib.parse
 import urllib.request
 
 from . import system
+from .cdp import CDP, CDPError
 
 log = logging.getLogger("kiosk.browser")
 
 _no_proxy = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "consent.js"), encoding="utf-8") as _f:
+    CONSENT_JS = _f.read()
+
 KIOSK_FLAGS = [
-    "--kiosk", "--no-first-run", "--no-default-browser-check", "--noerrdialogs", "--disable-infobars",
+    "--kiosk", "--start-fullscreen", "--start-maximized",
+    "--no-first-run", "--no-default-browser-check", "--noerrdialogs", "--disable-infobars",
     "--disable-session-crashed-bubble", "--hide-crash-restore-bubble", "--disable-features=Translate",
     "--autoplay-policy=no-user-gesture-required", "--disable-pinch", "--overscroll-history-navigation=0",
     "--check-for-update-interval=31536000",
@@ -152,12 +162,49 @@ class Browser:
         data = self._call("/json/list")
         return [t for t in data if t.get("type") == "page"] if isinstance(data, list) else []
 
+    def _cdp(self) -> CDP:
+        info = self._call("/json/version")
+        ws = info.get("webSocketDebuggerUrl") if isinstance(info, dict) else None
+        if not ws:
+            raise BrowserError("De browser reageert niet")
+        return CDP(ws)
+
     def _open(self, url: str) -> str:
-        tab = self._call("/json/new?" + urllib.parse.quote(url, safe=""), method="PUT")
-        if not isinstance(tab, dict) or not tab.get("id"):
-            raise BrowserError(f"Kon {url} niet openen in de browser")
-        self.tabs[url] = tab["id"]
-        return tab["id"]
+        """Elke pagina in een eigen venster, meteen op volledig scherm.
+
+        Een eigen venster met opzet: staat een venster op volledig scherm, dan laadt de browser een
+        "nieuw tabblad" in het bestaande tabblad, en dan raakt de vorige pagina kwijt.
+        """
+        try:
+            with self._cdp() as cdp:
+                tab_id = cdp.call("Target.createTarget", {"url": url, "newWindow": True})["targetId"]
+                self._fullscreen(cdp, tab_id)
+        except (OSError, CDPError, KeyError) as exc:
+            log.warning("Openen via DevTools lukte niet (%s); terugval op /json/new", exc)
+            tab = self._call("/json/new?" + urllib.parse.quote(url, safe=""), method="PUT")
+            if not isinstance(tab, dict) or not tab.get("id"):
+                raise BrowserError(f"Kon {url} niet openen in de browser")
+            tab_id = tab["id"]
+        self.tabs[url] = tab_id
+        return tab_id
+
+    @staticmethod
+    def _fullscreen(cdp: CDP, tab_id: str) -> None:
+        """Zet het venster van dit tabblad op volledig scherm (zoals F11): geen adresbalk, geen rand."""
+        win = cdp.call("Browser.getWindowForTarget", {"targetId": tab_id})
+        state = (win.get("bounds") or {}).get("windowState")
+        if state == "fullscreen":
+            return
+        if state == "minimized":
+            cdp.call("Browser.setWindowBounds", {"windowId": win["windowId"], "bounds": {"windowState": "normal"}})
+        cdp.call("Browser.setWindowBounds", {"windowId": win["windowId"], "bounds": {"windowState": "fullscreen"}})
+
+    def _accept_cookies(self, cdp: CDP, tab_id: str) -> None:
+        session = cdp.call("Target.attachToTarget", {"targetId": tab_id, "flatten": True})["sessionId"]
+        try:
+            cdp.call("Runtime.evaluate", {"expression": CONSENT_JS, "returnByValue": True}, session=session)
+        finally:
+            cdp.call("Target.detachFromTarget", {"sessionId": session})
 
     def prepare(self, urls: list) -> None:
         """Eén tabblad per pagina, zodat ze al geladen zijn; andere tabbladen sluiten."""
@@ -172,13 +219,24 @@ class Browser:
             if tab["id"] not in keep:
                 self._call(f"/json/close/{tab['id']}")
 
-    def show(self, url: str) -> None:
-        """Haal het tabblad van deze pagina naar voren (en open het als het er niet meer is)."""
+    def show(self, url: str, accept_cookies: bool = True) -> None:
+        """Haal het tabblad van deze pagina naar voren (en open het als het er niet meer is).
+
+        Daarna: venster op volledig scherm, en eventueel cookiemeldingen wegklikken. Lukt dat
+        laatste niet, dan staat de pagina er toch; dat komt in het logboek van Kiosk Player.
+        """
         tab_id = self.tabs.get(url)
         if not tab_id or tab_id not in {t["id"] for t in self.pages()}:
             tab_id = self._open(url)
         self._call(f"/json/activate/{tab_id}")
         self.current = url
+        try:
+            with self._cdp() as cdp:
+                self._fullscreen(cdp, tab_id)
+                if accept_cookies:
+                    self._accept_cookies(cdp, tab_id)
+        except (OSError, CDPError, KeyError) as exc:
+            log.warning("Volledig scherm of cookiemelding bij %s lukte niet: %s", url, exc)
 
     def status(self) -> dict | None:
         if not self.running or not self.current:

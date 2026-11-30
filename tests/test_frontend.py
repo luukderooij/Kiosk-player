@@ -24,6 +24,11 @@ def test_app_js_syntax():
     subprocess.run([NODE, "--check", os.path.join(ROOT, "app", "static", "app.js")], check=True)
 
 
+def test_consent_js_syntax():
+    """Het script dat cookiemeldingen wegklikt op webpagina's in de kiosk."""
+    subprocess.run([NODE, "--check", os.path.join(ROOT, "app", "consent.js")], check=True)
+
+
 def test_changelog_renders():
     with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as f:
         html = render(f.read())

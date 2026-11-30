@@ -20,6 +20,7 @@ DEFAULT_SETTINGS = {
     "default_image_duration": 10,
     "extra_args": "",
     "vlc_http_port": 18080,
+    "web_accept_cookies": True,   # cookiemeldingen op webpagina's automatisch accepteren
 }
 
 DEFAULT_CONFIG = {

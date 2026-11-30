@@ -294,8 +294,9 @@ class Controller:
         return None
 
     def _show_page(self, url: str) -> None:
+        accept = (self.show.settings if self.show else {}).get("web_accept_cookies", True)
         try:
-            self.browser.show(url)
+            self.browser.show(url, accept_cookies=accept)
         except Exception as exc:
             self.event("error", f"Kon {url} niet tonen: {exc}")
 

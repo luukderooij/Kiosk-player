@@ -1070,6 +1070,7 @@ function renderSettings() {
             <p class="hint">Per afbeelding aan te passen in een wachtrij.</p></label>
         </div>
         <label class="check"><input type="checkbox" name="kill_other_vlc" ${s.kill_other_vlc ? "checked" : ""}><span><b>Andere VLC-vensters sluiten</b><small>Bijvoorbeeld een VLC die je eerder met de hand startte</small></span></label>
+        <label class="check"><input type="checkbox" name="web_accept_cookies" ${s.web_accept_cookies !== false ? "checked" : ""}><span><b>Cookiemeldingen automatisch accepteren</b><small>Op webpagina's in een wachtrij klikt Kiosk Player op "Alles accepteren" of een vergelijkbare knop, zodat de melding niet voor de pagina blijft staan</small></span></label>
         <label class="field"><span>Extra VLC-opties</span><input type="text" name="extra_args" value="${esc(s.extra_args)}" placeholder="Bijvoorbeeld: --no-audio --aspect-ratio=16:9">
           <p class="hint">Worden aan elk VLC-commando toegevoegd. Alleen opties die met -- beginnen. Laat leeg als je het niet zeker weet.</p></label>
         <label class="field"><span>Interne poort voor VLC-bediening</span><input type="number" name="vlc_http_port" min="1024" max="65535" value="${s.vlc_http_port}" class="narrow" style="width:120px">
@@ -1114,7 +1115,7 @@ function renderSettings() {
     const f = new FormData(e.target);
     await saveSettings({
       vlc_command: f.get("vlc_command"), display: f.get("display"),
-      default_image_duration: +f.get("default_image_duration"), kill_other_vlc: f.get("kill_other_vlc") === "on",
+      default_image_duration: +f.get("default_image_duration"), kill_other_vlc: f.get("kill_other_vlc") === "on", web_accept_cookies: f.get("web_accept_cookies") === "on",
       extra_args: f.get("extra_args"), vlc_http_port: +f.get("vlc_http_port"),
     }, "Instellingen opgeslagen");
   });

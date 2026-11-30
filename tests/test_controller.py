@@ -238,8 +238,9 @@ class FakeBrowser:
     def prepare(self, urls):
         self.prepared = list(urls)
 
-    def show(self, url):
+    def show(self, url, accept_cookies=True):
         self.shown.append(url)
+        self.accept_cookies = accept_cookies
 
     def stop(self):
         self.running = False

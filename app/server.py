@@ -219,7 +219,7 @@ def validate_settings(payload: dict, store: Store) -> dict:
         if dq and not store.queue(dq):
             raise ApiError("Onbekende standaardwachtrij")
         out["default_queue"] = dq
-    for key in ("idle_black", "kill_other_vlc"):
+    for key in ("idle_black", "kill_other_vlc", "web_accept_cookies"):
         if key in payload:
             out[key] = bool(payload[key])
     if "vlc_command" in payload:
