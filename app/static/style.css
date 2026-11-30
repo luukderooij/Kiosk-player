@@ -335,6 +335,11 @@ pre.code {
 .items .name b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .items .name small { color: var(--muted); }
 .items .name small.missing { color: var(--live); font-weight: 600; }
+.items .name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thumb.web .ph { color: #8FA8FF; }
+.thumb.web svg { width: 28px; height: 28px; }
+.linkish { all: unset; cursor: pointer; color: inherit; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.linkish:hover, .linkish:focus-visible { color: var(--accent); text-decoration: underline; }
 .items .dur { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .items .dur input { width: 72px; height: 32px; }
 .items .ops { display: flex; gap: 2px; }

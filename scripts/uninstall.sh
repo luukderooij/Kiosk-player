@@ -22,6 +22,10 @@ if [[ -n "$DATA_DIR" && -f "$DATA_DIR/config.json" ]]; then
 fi
 
 systemctl disable --now kiosk-player 2>/dev/null || true
+if [[ -n "$DATA_DIR" ]]; then
+  # De browser voor webpagina's (een snap) valt buiten de dienst en stopt daarom niet vanzelf.
+  pkill -f -- "--user-data-dir=$DATA_DIR/browser" 2>/dev/null || true
+fi
 rm -f "$UNIT"
 systemctl daemon-reload
 rm -rf /opt/kiosk-player
@@ -29,6 +33,7 @@ if [[ -n "$PORT" ]] && command -v ufw >/dev/null && ufw status 2>/dev/null | gre
   ufw delete allow "$PORT"/tcp >/dev/null 2>&1 || true
   echo "Firewall: poort $PORT weer gesloten."
 fi
+rm -f /etc/sudoers.d/kiosk-player /usr/local/sbin/kiosk-player-deps
 rm -f /usr/local/sbin/kiosk-player-uninstall
 echo "Programma verwijderd."
 

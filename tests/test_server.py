@@ -10,7 +10,14 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from werkzeug.security import generate_password_hash  # noqa: E402
 
 from app import system  # noqa: E402
-from app.server import ApiError, create_app, validate_extra_args, validate_vlc_command  # noqa: E402
+from app.server import (  # noqa: E402
+    ApiError,
+    create_app,
+    install_missing_parts,
+    validate_extra_args,
+    validate_url,
+    validate_vlc_command,
+)
 from app.store import Config  # noqa: E402
 
 H = {"X-Requested-With": "kiosk"}
@@ -174,3 +181,93 @@ def test_settings_endpoint_rejects_bad_vlc_command(app, linux):
     login(c)
     r = c.put("/api/settings", headers=H, json={"vlc_command": "bash"})
     assert r.status_code == 400 and "vlc of cvlc" in r.get_json()["error"]
+
+
+@pytest.mark.parametrize("url", ["https://example.com", "http://192.168.1.20:8080/dashboard?id=3#top",
+                                 "  https://app.powerbi.com/view?r=abc  "])
+def test_web_url_allowed(url):
+    assert validate_url(url) == url.strip()
+
+
+@pytest.mark.parametrize("url", ["", "example.com", "file:///etc/passwd", "javascript:alert(1)",
+                                 "https://user:geheim@example.com/", "https://exa mple.com", "http://",
+                                 "https://example.com/\nX"])
+def test_web_url_blocked(url):
+    with pytest.raises(ApiError):
+        validate_url(url)
+
+
+def test_queue_with_web_page_is_saved_for_old_versions_too(app):
+    c = app.test_client()
+    login(c)
+    r = c.post("/api/queues", headers=H, json={"name": "Mix", "items": [
+        {"url": "https://example.com/"}, {"url": "https://example.org/", "duration": "12"}]})
+    assert r.status_code in (200, 201), r.get_json()
+    items = r.get_json()["queue"]["items"]
+    assert items == [{"url": "https://example.com/", "duration": 30, "file": ""},
+                     {"url": "https://example.org/", "duration": 12, "file": ""}]
+    assert c.get("/api/media").status_code == 200  # webpagina's tellen niet als gebruikt bestand
+    bad = c.post("/api/queues", headers=H, json={"name": "X", "items": [{"url": "ftp://example.com"}]})
+    assert bad.status_code == 400 and "http" in bad.get_json()["error"]
+
+
+def test_info_reports_browser(app):
+    c = app.test_client()
+    login(c)
+    assert "browser" in c.get("/api/all").get_json()["info"]
+
+
+class EventLog:
+    def __init__(self):
+        self.events, self.poked = [], 0
+
+    def event(self, level, message):
+        self.events.append((level, message))
+
+    def poke(self):
+        self.poked += 1
+
+
+def test_missing_parts_only_on_linux(monkeypatch, windows):
+    assert system.missing_parts() == []
+    assert not system.can_install_parts()
+
+
+def test_missing_parts_lists_what_is_not_found(monkeypatch, linux):
+    monkeypatch.setattr(system, "find_vlc", lambda: "/usr/bin/cvlc")
+    monkeypatch.setattr(system, "find_tool", lambda tool: None)
+    monkeypatch.setattr(system, "find_browser", lambda: None)
+    assert system.missing_parts() == ["ffmpeg", "Chromium"]
+    assert system.install_parts_command() == ["sudo", "-n", "/usr/local/sbin/kiosk-player-deps"]
+
+
+def test_install_missing_parts_does_nothing_when_complete(monkeypatch, tmp_path):
+    monkeypatch.setattr(system, "missing_parts", lambda: [])
+    log = EventLog()
+    assert install_missing_parts(log, str(tmp_path)) is None and not log.events
+
+
+def test_install_missing_parts_without_helper_asks_for_reinstall(monkeypatch, tmp_path):
+    monkeypatch.setattr(system, "missing_parts", lambda: ["Chromium"])
+    monkeypatch.setattr(system, "can_install_parts", lambda: False)
+    log = EventLog()
+    assert install_missing_parts(log, str(tmp_path)) is None
+    assert log.events[0][0] == "warning" and "opnieuw" in log.events[0][1]
+
+
+@pytest.mark.parametrize("rc, after", [(0, []), (2, ["Chromium"])])
+def test_install_missing_parts_runs_helper_in_background(monkeypatch, tmp_path, rc, after):
+    results = [["Chromium"], after]
+    monkeypatch.setattr(system, "missing_parts", lambda: results.pop(0))
+    monkeypatch.setattr(system, "can_install_parts", lambda: True)
+    monkeypatch.setattr(system, "install_parts_command",
+                        lambda: [sys.executable, "-c", f"print('bezig'); raise SystemExit({rc})"])
+    (tmp_path / "logs").mkdir()
+    log = EventLog()
+    install_missing_parts(log, str(tmp_path)).join(30)
+    assert "bezig" in (tmp_path / "logs" / "onderdelen.log").read_text()
+    level, message = log.events[-1]
+    if rc == 0:
+        assert level == "info" and "Geïnstalleerd: Chromium" in message and log.poked == 1
+    else:
+        assert level == "error" and "niet gelukt (code 2)" in message and log.poked == 0

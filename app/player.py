@@ -9,6 +9,7 @@ import secrets
 import shlex
 import socket
 import subprocess
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -28,15 +29,20 @@ class PlaySpec:
     source: str              # schedule | default | manual | idle
     queue_id: str | None
     queue_name: str
-    items: list              # [(pad, kind, image_duration|None)]
+    items: list              # [(pad, kind, image_duration|None)]; een webpagina is (url, "web", seconden)
     loop: bool = True
     shuffle: bool = False
     mute: bool = False
     settings: dict = field(default_factory=dict)
+    on_top: bool = False     # VLC boven de browser met webpagina's
+
+    @property
+    def has_web(self) -> bool:
+        return any(kind == "web" for _p, kind, _d in self.items)
 
     def signature(self) -> tuple:
         s = self.settings
-        return (tuple(self.items), self.loop, self.shuffle, self.mute,
+        return (tuple(self.items), self.loop, self.shuffle, self.mute, self.on_top,
                 s.get("vlc_command"), s.get("display"), s.get("extra_args"),
                 s.get("default_image_duration"))
 
@@ -53,6 +59,7 @@ class Player:
         self.http_password = ""
         self._stopping = False
         self._reported = True
+        self.on_exit = None      # wordt aangeroepen als VLC stopt (de regisseur reageert dan meteen)
 
     # --- omgeving ------------------------------------------------------------
     @staticmethod
@@ -69,6 +76,8 @@ class Player:
             cmd.append("--random")
         if spec.mute:
             cmd.append("--no-audio")
+        if spec.on_top:
+            cmd.append("--video-on-top")
         cmd += ["--extraintf=http", "--http-host=127.0.0.1",
                 f"--http-port={self.http_port}", f"--http-password={self.http_password}"]
         if s.get("extra_args"):
@@ -123,6 +132,13 @@ class Player:
         self.started_at = time.time()
         self._reported = False
         log.info("VLC gestart (pid %s) voor %s", self.proc.pid, spec.queue_name)
+        threading.Thread(target=self._watch, args=(self.proc,), name="vlc-watch", daemon=True).start()
+
+    def _watch(self, proc: subprocess.Popen) -> None:
+        proc.wait()
+        callback = self.on_exit
+        if callback and proc is self.proc:
+            callback()
 
     def stop(self) -> None:
         proc = self.proc

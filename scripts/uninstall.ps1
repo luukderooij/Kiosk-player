@@ -39,6 +39,10 @@ Get-KioskProcess '' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -Err
 Get-CimInstance Win32_Process -Filter "Name = 'vlc.exe'" |
     Where-Object { $_.CommandLine -like '*--extraintf=http*--http-host=127.0.0.1*' } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+$BrowserProfile = "--user-data-dir=$(Join-Path $DataDir 'browser')"   # de browser voor webpagina's
+Get-CimInstance Win32_Process -Filter "Name = 'msedge.exe' or Name = 'chrome.exe'" |
+    Where-Object { $_.CommandLine -and $_.CommandLine.Contains($BrowserProfile) } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Seconds 1
 
 # 3. Programma, snelkoppeling en registratie bij Instellingen > Apps weghalen.

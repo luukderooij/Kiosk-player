@@ -1,0 +1,193 @@
+"""Webpagina's tonen in een browser in kioskmodus (Edge op Windows, Chromium op Ubuntu).
+
+De browser blijft schermvullend open zolang de wachtrij webpagina's bevat. Elke pagina staat in
+een eigen tabblad, zodat hij geladen en live blijft; tonen is alleen dat tabblad naar voren halen.
+VLC speelt video's en afbeeldingen erboven (--video-on-top). Stopt VLC, dan is de pagina meteen
+te zien. Bediening via de DevTools-HTTP-interface op 127.0.0.1 (/json/...), zonder websocket.
+
+Het profiel staat in de gegevensmap (browser/). Log je daar één keer in op een pagina, dan blijft
+dat bewaard, net als in een gewone browser.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import socket
+import subprocess
+import time
+import urllib.parse
+import urllib.request
+
+from . import system
+
+log = logging.getLogger("kiosk.browser")
+
+_no_proxy = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+KIOSK_FLAGS = [
+    "--kiosk", "--no-first-run", "--no-default-browser-check", "--noerrdialogs", "--disable-infobars",
+    "--disable-session-crashed-bubble", "--hide-crash-restore-bubble", "--disable-features=Translate",
+    "--autoplay-policy=no-user-gesture-required", "--disable-pinch", "--overscroll-history-navigation=0",
+    "--check-for-update-interval=31536000",
+]
+
+
+class BrowserError(RuntimeError):
+    pass
+
+
+class Browser:
+    START_TIMEOUT = 25  # seconden; de eerste start met een nieuw profiel duurt het langst
+
+    def __init__(self, profile_dir: str, log_path: str):
+        self.profile_dir = profile_dir
+        self.log_path = log_path
+        self.proc: subprocess.Popen | None = None
+        self.port: int | None = None
+        self.sig: tuple | None = None
+        self.cmd: list = []
+        self.tabs: dict[str, str] = {}   # url -> id van het tabblad
+        self.current: str | None = None  # url die nu vooraan staat
+
+    # --- programma ----------------------------------------------------------------
+    @staticmethod
+    def program() -> str | None:
+        return system.find_browser()
+
+    def available(self) -> bool:
+        return self.program() is not None
+
+    def build_command(self, program: str, port: int, mute: bool) -> list:
+        cmd = [program, f"--user-data-dir={self.profile_dir}", f"--remote-debugging-port={port}", *KIOSK_FLAGS]
+        if os.path.basename(program).lower() == "msedge.exe":
+            cmd.append("--edge-kiosk-type=fullscreen")
+        if not system.IS_WINDOWS:
+            cmd.append("--password-store=basic")  # geen vraag om de sleutelbos te ontgrendelen na automatisch inloggen
+        if mute:
+            cmd.append("--mute-audio")
+        cmd.append("about:blank")
+        return cmd
+
+    @property
+    def running(self) -> bool:
+        return self.proc is not None and self.proc.poll() is None
+
+    def ensure(self, settings: dict, mute: bool) -> None:
+        """Start de browser, of laat hem draaien als hij al goed staat."""
+        program = self.program()
+        if not program:
+            raise BrowserError(self.missing_message())
+        sig = (program, mute, settings.get("display"))
+        if self.running and self.sig == sig:
+            return
+        self.start(program, sig, settings, mute)
+
+    def start(self, program: str, sig: tuple, settings: dict, mute: bool) -> None:
+        self.stop()
+        os.makedirs(self.profile_dir, exist_ok=True)
+        system.kill_browser(self.profile_dir)
+        self.port = self._free_port()
+        self.cmd = self.build_command(program, self.port, mute)
+        os.makedirs(os.path.dirname(self.log_path), exist_ok=True)
+        with open(self.log_path, "wb") as logf:
+            logf.write(("$ " + " ".join(self.cmd) + "\n").encode())
+            logf.flush()
+            self.proc = subprocess.Popen(
+                self.cmd, env=system.player_environment(settings.get("display", ":0")),
+                stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT,
+                cwd=os.path.expanduser("~"), **system.popen_kwargs())
+        self.sig, self.tabs, self.current = sig, {}, None
+        deadline = time.time() + self.START_TIMEOUT
+        while time.time() < deadline:
+            if self.proc.poll() is not None:
+                rc = self.proc.returncode
+                self.proc = None
+                raise BrowserError(f"De browser stopte direct (code {rc})")
+            if self._call("/json/version") is not None:
+                log.info("Browser gestart (pid %s, poort %s)", self.proc.pid, self.port)
+                return
+            time.sleep(0.25)
+        self.stop()
+        raise BrowserError("De browser reageert niet")
+
+    def stop(self) -> None:
+        proc = self.proc
+        if proc is not None and proc.poll() is None:
+            system.terminate(proc)
+        self.proc = None
+        self.sig = None
+        self.cmd = []
+        self.tabs = {}
+        self.current = None
+
+    @staticmethod
+    def missing_message() -> str:
+        if system.IS_WINDOWS:
+            return "Geen browser gevonden voor webpagina's. Installeer Microsoft Edge of Google Chrome."
+        return "Geen browser gevonden voor webpagina's. Installeer Chromium op de kiosk: sudo snap install chromium"
+
+    @staticmethod
+    def _free_port() -> int:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.bind(("127.0.0.1", 0))
+            return sock.getsockname()[1]
+
+    # --- tabbladen ----------------------------------------------------------------
+    def _call(self, path: str, method: str = "GET"):
+        if not self.port:
+            return None
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", method=method)
+        try:
+            with _no_proxy.open(req, timeout=3) as resp:
+                data = resp.read().decode("utf-8", "replace")
+        except OSError:
+            return None
+        try:
+            return json.loads(data)
+        except ValueError:
+            return data
+
+    def pages(self) -> list:
+        data = self._call("/json/list")
+        return [t for t in data if t.get("type") == "page"] if isinstance(data, list) else []
+
+    def _open(self, url: str) -> str:
+        tab = self._call("/json/new?" + urllib.parse.quote(url, safe=""), method="PUT")
+        if not isinstance(tab, dict) or not tab.get("id"):
+            raise BrowserError(f"Kon {url} niet openen in de browser")
+        self.tabs[url] = tab["id"]
+        return tab["id"]
+
+    def prepare(self, urls: list) -> None:
+        """Eén tabblad per pagina, zodat ze al geladen zijn; andere tabbladen sluiten."""
+        wanted = list(dict.fromkeys(urls))
+        open_ids = {t["id"] for t in self.pages()}
+        for url in wanted:
+            if self.tabs.get(url) not in open_ids:
+                self._open(url)
+        keep = {self.tabs[u] for u in wanted}
+        self.tabs = {u: self.tabs[u] for u in wanted}
+        for tab in self.pages():
+            if tab["id"] not in keep:
+                self._call(f"/json/close/{tab['id']}")
+
+    def show(self, url: str) -> None:
+        """Haal het tabblad van deze pagina naar voren (en open het als het er niet meer is)."""
+        tab_id = self.tabs.get(url)
+        if not tab_id or tab_id not in {t["id"] for t in self.pages()}:
+            tab_id = self._open(url)
+        self._call(f"/json/activate/{tab_id}")
+        self.current = url
+
+    def status(self) -> dict | None:
+        if not self.running or not self.current:
+            return None
+        tab_id = self.tabs.get(self.current)
+        for tab in self.pages():
+            if tab["id"] == tab_id:
+                return {"url": self.current, "title": tab.get("title") or "", "location": tab.get("url") or ""}
+        return {"url": self.current, "title": "", "location": ""}
+
+    def display_command(self) -> str:
+        return " ".join(self.cmd)

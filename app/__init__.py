@@ -6,4 +6,4 @@
 #   major: de beheerder moet zelf iets doen (opnieuw installeren, configuratie aanpassen)
 #   minor: iets nieuws, en bijwerken via de website volstaat
 #   patch: alleen oplossingen
-__version__ = "2.0.0"
+__version__ = "2.1.0"

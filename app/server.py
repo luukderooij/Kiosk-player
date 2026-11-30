@@ -11,6 +11,7 @@ import re
 import secrets
 import shlex
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -22,6 +23,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import __version__ as VERSION
 from . import system
+from .browser import Browser
 from .controller import Controller
 from .media import ALLOWED_EXT, MediaLibrary, kind_of
 from .player import Player
@@ -71,11 +73,47 @@ def _date(value, field):
         raise ApiError(f"Ongeldige datum bij '{field}'")
 
 
+def validate_url(value) -> str:
+    """Een webadres voor de browser op de kiosk: alleen http(s), zonder wachtwoord erin."""
+    url = value.strip() if isinstance(value, str) else ""
+    if not url:
+        raise ApiError("Vul het adres van de webpagina in")
+    if len(url) > 2000 or any(c.isspace() or ord(c) < 32 for c in url):
+        raise ApiError("Dit webadres is ongeldig")
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        raise ApiError("Dit webadres is ongeldig")
+    if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+        raise ApiError("Een webadres begint met http:// of https://")
+    if parts.username or parts.password:
+        raise ApiError("Zet geen gebruikersnaam of wachtwoord in het adres. "
+                       "Log in op de kiosk zelf; de browser onthoudt dat.")
+    return url
+
+
+def validate_web_item(raw: dict) -> dict:
+    dur = raw.get("duration")
+    if dur in (None, ""):
+        dur = 30
+    try:
+        dur = int(dur)
+    except (TypeError, ValueError):
+        raise ApiError("Ongeldige duur bij een webpagina")
+    if not 1 <= dur <= 86400:
+        raise ApiError("Duur van een webpagina moet tussen 1 en 86400 seconden liggen")
+    # "file" blijft leeg, zodat een oudere versie van Kiosk Player dit item overslaat in plaats van vast te lopen.
+    return {"url": validate_url(raw.get("url")), "duration": dur, "file": ""}
+
+
 def validate_queue(payload: dict, existing: dict | None = None) -> dict:
     q = dict(existing or {})
     q["name"] = _str(payload.get("name"), "naam", max_len=80)
     items = []
     for raw in payload.get("items") or []:
+        if isinstance(raw, dict) and raw.get("url") is not None:
+            items.append(validate_web_item(raw))
+            continue
         name = raw.get("file") if isinstance(raw, dict) else None
         if not isinstance(name, str) or name != os.path.basename(name) or not kind_of(name):
             raise ApiError("Ongeldig bestand in wachtrij")
@@ -240,15 +278,15 @@ def create_app(data_dir: str) -> Flask:
     media = MediaLibrary(os.path.join(data_dir, "media"), os.path.join(data_dir, "thumbs"),
                          os.path.join(data_dir, "media.json"))
     player = Player(os.path.join(data_dir, "logs", "vlc.log"))
-    controller = Controller(store, media, player, data_dir)
+    browser = Browser(os.path.join(data_dir, "browser"), os.path.join(data_dir, "logs", "browser.log"))
+    controller = Controller(store, media, player, data_dir, browser)
 
     def restart_process():
-        """Stop VLC en beëindig het proces; systemd (Restart=always) start ons opnieuw."""
+        """Stop VLC en de browser en beëindig het proces; systemd of de supervisor start ons opnieuw."""
         def go():
             time.sleep(1.5)  # het antwoord en de laatste status nog laten ophalen
             try:
-                with controller.tick_lock:
-                    player.stop()
+                controller.shutdown()
             finally:
                 logging.shutdown()
                 os._exit(0)
@@ -383,7 +421,8 @@ def create_app(data_dir: str) -> Flask:
                        info={"version": VERSION, "data_dir": data_dir, "port": config["port"],
                              "max_upload_gb": config["max_upload_gb"],
                              "ffmpeg": bool(media.ffmpeg), "user": getpass.getuser(),
-                             "platform": system.name(), "vlc": system.find_vlc()})
+                             "platform": system.name(), "vlc": system.find_vlc(),
+                             "browser": system.find_browser()})
 
     @app.get("/api/events")
     def api_events():
@@ -394,7 +433,8 @@ def create_app(data_dir: str) -> Flask:
         used: dict = {}
         for q in store.queues:
             for it in q.get("items", []):
-                used.setdefault(it["file"], set()).add(q["name"])
+                if it.get("file"):
+                    used.setdefault(it["file"], set()).add(q["name"])
         return used
 
     @app.get("/api/media")
@@ -448,11 +488,9 @@ def create_app(data_dir: str) -> Flask:
             if used and request.args.get("force") != "1":
                 raise ApiError("Bestand wordt gebruikt", 409, used_in=used)
             for q in store.queues:
-                q["items"] = [it for it in q.get("items", []) if it["file"] != name]
+                q["items"] = [it for it in q.get("items", []) if it.get("file") != name]
             store.save()
-        playing = player.running and player.spec and any(
-            os.path.basename(p) == name for p, _k, _d in player.spec.items)
-        if playing:
+        if controller.uses_file(name):
             controller.tick()  # stop/herstart zonder dit bestand vóór het verwijderen
         media.delete(name)
         controller.event("info", f"Verwijderd: {name}")
@@ -626,7 +664,11 @@ def create_app(data_dir: str) -> Flask:
             controller.resume_schedule()
         elif action == "restart":
             controller.restart()
+        elif action in ("next", "prev") and controller.skip(1 if action == "next" else -1):
+            pass  # wachtrij met webpagina's: naar het volgende of vorige blok
         elif action in ("next", "prev", "pause", "play"):
+            if controller.showing_web():
+                raise ApiError("Een webpagina kun je niet pauzeren")
             if not player.running:
                 raise ApiError("VLC speelt nu niet")
             cmd = {"next": "pl_next", "prev": "pl_previous",
@@ -731,14 +773,52 @@ def watch_supervisor(app: Flask) -> None:
         log.info("Supervisor is gestopt; Kiosk Player stopt ook")
         ext = app.extensions["kiosk"]
         try:
-            with ext["controller"].tick_lock:
-                ext["player"].stop()
+            ext["controller"].shutdown()
         finally:
             logging.shutdown()
             os._exit(0)
 
     if stdin is not None:
         threading.Thread(target=wait_for_eof, name="supervisor-watch", daemon=True).start()
+
+
+def install_missing_parts(controller, data_dir: str, media=None) -> threading.Thread | None:
+    """Ubuntu: ontbreekt VLC, ffmpeg of Chromium, laat kiosk-player-deps het dan op de achtergrond installeren.
+
+    Draait bij elke start, dus ook na een update via de website. De lijst van wat er mag, staat in
+    het script van root (scripts/kiosk-player-deps.sh); hier kiezen we alleen óf het nodig is.
+    """
+    missing = system.missing_parts()
+    if not missing:
+        return None
+    names = ", ".join(missing)
+    if not system.can_install_parts():
+        controller.event("warning", f"Niet gevonden op de kiosk: {names}. {system.reinstall_hint()}")
+        return None
+
+    def run():
+        controller.event("info", f"Ontbrekende onderdelen installeren: {names}. Dit kan een paar minuten duren.")
+        log_path = os.path.join(data_dir, "logs", "onderdelen.log")
+        try:
+            with open(log_path, "wb") as logf:
+                rc = subprocess.run(system.install_parts_command(), stdout=logf, stderr=subprocess.STDOUT,
+                                    timeout=1800, **system.child_kwargs()).returncode
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            controller.event("error", f"Installeren van {names} is niet gelukt: {exc}")
+            return
+        still = system.missing_parts()
+        if media is not None:  # de mediabibliotheek zoekt ffmpeg alleen bij de start op
+            media.ffprobe, media.ffmpeg = system.find_tool("ffprobe"), system.find_tool("ffmpeg")
+        if rc == 0 and not still:
+            controller.event("info", f"Geïnstalleerd: {names}")
+            controller.poke()
+        else:
+            controller.event("error", f"Installeren van {', '.join(still) or names} is niet gelukt (code {rc}). "
+                                      f"Zie {log_path}.")
+
+    thread = threading.Thread(target=run, name="install-parts", daemon=True)
+    thread.start()
+    return thread
 
 
 def main() -> None:
@@ -762,6 +842,7 @@ def main() -> None:
     app = create_app(data_dir)
     if os.environ.get("KIOSK_SUPERVISED") == "1":
         watch_supervisor(app)
+    install_missing_parts(app.extensions["kiosk"]["controller"], data_dir, app.extensions["kiosk"]["media"])
     log.info("Webinterface op http://%s:%s (data: %s, %s)", host, port, data_dir, system.name())
     try:
         from waitress import serve

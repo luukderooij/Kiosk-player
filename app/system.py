@@ -8,6 +8,7 @@ from __future__ import annotations
 import getpass
 import glob
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -75,6 +76,66 @@ def find_tool(tool: str) -> str | None:
     hits = sorted(glob.glob(os.path.join(local, "Microsoft", "WinGet", "Packages", "*FFmpeg*", "**", "bin",
                                          f"{tool}.exe"), recursive=True))
     return hits[-1] if hits else None
+
+
+LINUX_BROWSERS = ("chromium", "chromium-browser", "google-chrome-stable", "google-chrome",
+                  "microsoft-edge-stable", "microsoft-edge")
+WINDOWS_BROWSERS = (("Microsoft", "Edge", "Application", "msedge.exe"),
+                    ("Google", "Chrome", "Application", "chrome.exe"))
+
+
+def find_browser() -> str | None:
+    """Een Chromium-browser voor webpagina's: Edge op Windows (staat er altijd), Chromium op Ubuntu."""
+    if not IS_WINDOWS:
+        for prog in LINUX_BROWSERS:
+            found = shutil.which(prog)
+            if found:
+                return found
+        # snap-programma's staan in /snap/bin, dat niet altijd in de PATH van de dienst zit
+        return "/snap/bin/chromium" if os.path.isfile("/snap/bin/chromium") else None
+    for parts in WINDOWS_BROWSERS:
+        for base in _windows_program_dirs():
+            path = os.path.join(base, *parts)
+            if os.path.isfile(path):
+                return path
+    return None
+
+
+def kill_browser(profile_dir: str) -> None:
+    """Sluit een achtergebleven browser met ons profiel; een tweede browser op hetzelfde profiel start niet."""
+    marker = f"--user-data-dir={profile_dir}"
+    if IS_WINDOWS:
+        quoted = marker.replace("'", "''")
+        script = ("Get-CimInstance Win32_Process -Filter \"Name = 'msedge.exe' or Name = 'chrome.exe'\" | "
+                  f"Where-Object {{ $_.CommandLine -and $_.CommandLine.Contains('{quoted}') }} | "
+                  "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }")
+        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                       capture_output=True, timeout=30, **child_kwargs())
+    else:
+        subprocess.run(["pkill", "-u", str(os.getuid()), "-f", "--", re.escape(marker)],
+                       capture_output=True, **child_kwargs())
+    time.sleep(0.5)
+
+
+DEPS_HELPER = "/usr/local/sbin/kiosk-player-deps"
+
+
+def missing_parts() -> list:
+    """Wat er op de kiosk ontbreekt en kiosk-player-deps kan installeren (alleen Ubuntu)."""
+    if IS_WINDOWS:
+        return []
+    found = {"VLC": find_vlc(), "ffmpeg": find_tool("ffmpeg"), "Chromium": find_browser()}
+    return [name for name, path in found.items() if not path]
+
+
+def can_install_parts() -> bool:
+    """Staat de hulp van install.sh er? (Zo niet: een oudere installatie.)"""
+    return not IS_WINDOWS and os.path.isfile(DEPS_HELPER)
+
+
+def install_parts_command() -> list:
+    # -n: nooit om een wachtwoord vragen; de sudo-regel van install.sh staat precies dit toe.
+    return ["sudo", "-n", DEPS_HELPER]
 
 
 def windows_vlc_path_allowed(path: str) -> bool:

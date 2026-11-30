@@ -10,6 +10,18 @@ De indeling volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/). De v
 
 Elke versie staat ook als release op [GitHub](https://github.com/luukderooij/Kiosk-player/releases). Welke versie er draait, zie je in **Instellingen → Over deze kiosk**.
 
+## [2.1.0] - 2026-11-30
+
+### Toegevoegd
+
+- **Webpagina's in een wachtrij.** Met **Webpagina toevoegen** zet je een website tussen je video's en afbeeldingen, met het aantal seconden dat hij in beeld blijft. De pagina draait live in een browser op de kiosk: Microsoft Edge op Windows, Chromium op Ubuntu. Animaties en dashboards die zichzelf verversen werken dus gewoon. Pagina's met inloggen kunnen ook: log één keer in op de kiosk zelf, en de browser onthoudt het. Op de pagina **Nu** zie je welke webpagina er staat, en met **Vorige** en **Volgende** blader je erdoorheen.
+- Onder **Instellingen → Over deze kiosk** staat welke browser Kiosk Player gebruikt.
+- **Ontbrekende onderdelen installeert Kiosk Player op Ubuntu zelf**, ook na een update via de website. Ontbreekt VLC, ffmpeg of Chromium, dan installeert hij het op de achtergrond. In het logboek op de pagina **Nu** zie je hoe dat gaat. Dat kan alleen voor een vaste lijst onderdelen; het installatiescript zet die lijst in een bestand van root. Bij het verwijderen verdwijnt hij weer.
+
+Op Windows hoef je niets te doen. Op Ubuntu is Chromium nodig voor webpagina's, en daarvoor moet je de installatie één keer opnieuw uitvoeren. Die installeert Chromium meteen, en vanaf dan doet Kiosk Player het zelf. Wil je niet opnieuw installeren, dan kan het ook met `sudo snap install chromium`. Zonder browser worden webpagina's overgeslagen en speelt de rest van de wachtrij gewoon.
+
+Ga je terug naar een oudere versie, dan slaat die de webpagina's in een wachtrij over.
+
 ## [2.0.0] - 2026-11-26
 
 Voer na het bijwerken de installatie één keer opnieuw uit, met de nieuwe regel uit de README. Dan krijg je het verwijderscript en werkt bijwerken via de website. Media, wachtrijen, planning en wachtwoord blijven bewaard.
@@ -54,5 +66,6 @@ Eerste versie. (`2d6be57`)
 - VLC bedienen: vorige, pauze, volgende, stop en herstart. Stopt VLC onverwacht, dan start Kiosk Player hem opnieuw.
 - Installatie met `install.sh` als systemd-dienst, en verwijderen met `uninstall.sh`.
 
+[2.1.0]: https://github.com/luukderooij/Kiosk-player/releases/tag/v2.1.0
 [2.0.0]: https://github.com/luukderooij/Kiosk-player/releases/tag/v2.0.0
 [1.0]: https://github.com/luukderooij/Kiosk-player/commit/2d6be57

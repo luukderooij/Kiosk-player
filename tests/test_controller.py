@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app.controller import Controller  # noqa: E402
+from app.controller import Controller, split_blocks  # noqa: E402
 from app.store import Store  # noqa: E402
 
 ALL_DAYS = list(range(7))
@@ -209,3 +209,160 @@ def test_deleted_queue_override_is_dropped(tmp_path, queue_loop):
     c.manual("M")
     store.data["queues"] = [q for q in store.queues if q["id"] != "M"]
     assert c.desired(datetime.now())[2] == "A"
+
+
+# --- webpagina's ------------------------------------------------------------------------
+class FakeBrowser:
+    """Gedraagt zich als app.browser.Browser, maar start geen browser."""
+
+    def __init__(self):
+        self.running = False
+        self.starts = 0
+        self.shown = []
+        self.prepared = None
+        self.fail = False
+
+    def available(self):
+        return True
+
+    def missing_message(self):
+        return "Geen browser"
+
+    def ensure(self, settings, mute):
+        if self.fail:
+            raise RuntimeError("kapot")
+        if not self.running:
+            self.starts += 1
+            self.running = True
+
+    def prepare(self, urls):
+        self.prepared = list(urls)
+
+    def show(self, url):
+        self.shown.append(url)
+
+    def stop(self):
+        self.running = False
+
+    def status(self):
+        return None
+
+    def display_command(self):
+        return "browser ..."
+
+
+X, Y = "https://x.example/", "https://y.example/"
+MIXED = [{"file": "a.mp4"}, {"file": "b.png", "duration": 5}, {"url": X, "duration": 20, "file": ""},
+         {"file": "c.mp4"}]
+
+
+def make_web(tmp_path, items, loop=True, browser=True):
+    store = Store(str(tmp_path))
+    store.data["queues"] = [{"id": "W", "name": "W", "items": items, "loop": loop},
+                            {"id": "V", "name": "V", "items": [{"file": "v.mp4"}], "loop": True}]
+    store.settings["default_queue"] = "W"
+    player, fb = FakePlayer(), FakeBrowser() if browser else None
+    return Controller(store, FakeMedia(), player, str(tmp_path), fb), store, player, fb
+
+
+def files(player):
+    return [os.path.basename(path) for path, _kind, _d in player.spec.items]
+
+
+def page_ends(c):
+    c.block_end = time.time() - 1
+    c.tick()
+
+
+def test_split_blocks_groups_media_and_keeps_pages_apart():
+    items = [("a", "video", None), ("b", "image", 5), (X, "web", 20), (Y, "web", 10), ("c", "video", None)]
+    assert split_blocks(items) == [items[0:2], [items[2]], [items[3]], [items[4]]]
+
+
+def test_queue_with_page_plays_block_by_block_and_loops(tmp_path):
+    c, _store, p, fb = make_web(tmp_path, MIXED)
+    c.tick()
+    assert fb.running and fb.prepared == [X]
+    assert files(p) == ["a.mp4", "b.png"] and p.spec.on_top and not p.spec.loop
+    p.finish()
+    c.tick()
+    assert not p.running and fb.shown[-1] == X and c.showing_web()
+    assert c.status()["web"]["url"] == X
+    page_ends(c)
+    assert files(p) == ["c.mp4"]
+    p.finish()
+    c.tick()
+    assert files(p) == ["a.mp4", "b.png"]  # volgende ronde
+    assert fb.starts == 1                    # de browser bleef open
+
+
+def test_queue_with_page_played_once_stops_and_closes_browser(tmp_path):
+    c, store, p, fb = make_web(tmp_path, [{"url": X, "duration": 20, "file": ""}, {"file": "a.mp4"}], loop=False)
+    c.tick()
+    assert fb.shown == [X] and not p.running
+    page_ends(c)
+    assert files(p) == ["a.mp4"]
+    p.finish()
+    c.tick()
+    c.tick()
+    assert not p.running and not fb.running
+    assert store.runtime["finished_key"]
+
+
+def test_queue_without_pages_does_not_start_browser(tmp_path):
+    c, _store, p, fb = make_web(tmp_path, MIXED)
+    c.manual("V")
+    assert fb.starts == 0
+    assert files(p) == ["v.mp4"] and p.spec.loop and not p.spec.on_top
+
+
+def test_switching_to_media_queue_closes_browser(tmp_path):
+    c, _store, p, fb = make_web(tmp_path, MIXED)
+    c.tick()
+    assert fb.running
+    c.manual("V")
+    assert not fb.running and files(p) == ["v.mp4"] and p.spec.loop
+
+
+def test_next_skips_page_and_prev_goes_back(tmp_path):
+    c, _store, p, fb = make_web(tmp_path, [{"url": X, "duration": 60, "file": ""},
+                                           {"url": Y, "duration": 60, "file": ""}])
+    c.tick()
+    assert fb.shown == [X]
+    assert c.skip(1) and fb.shown[-1] == Y
+    assert c.skip(-1) and fb.shown[-1] == X
+    assert not p.running
+
+
+def test_next_inside_video_block_is_left_to_vlc(tmp_path):
+    c, _store, p, _fb = make_web(tmp_path, MIXED)
+    c.tick()
+    assert p.running and c.skip(1) is False
+
+
+def test_browser_failure_is_reported_with_backoff(tmp_path):
+    c, _store, p, fb = make_web(tmp_path, MIXED)
+    fb.fail = True
+    c.tick()
+    assert not p.running and "browser" in c.last_error
+    fb.fail = False
+    c.tick()  # nog in de wachttijd
+    assert not fb.running
+    c.retry_at = 0
+    c.tick()
+    assert fb.running and p.running
+
+
+def test_vlc_crash_in_block_moves_on_to_page(tmp_path):
+    c, _store, p, fb = make_web(tmp_path, MIXED)
+    c.tick()
+    p.finish(rc=1)
+    c.tick()
+    assert fb.shown[-1] == X and "VLC stopte onverwacht" in c.last_error
+
+
+def test_pages_are_skipped_without_browser(tmp_path):
+    c, _store, p, _fb = make_web(tmp_path, MIXED, browser=False)
+    c.tick()
+    assert files(p) == ["a.mp4", "b.png", "c.mp4"] and p.spec.loop
+    assert any("overgeslagen" in e["message"] for e in c.events)

@@ -5,6 +5,7 @@ Je hebt er geen ssh-commando's meer voor nodig.
 
 - **Media**: video's en afbeeldingen uploaden vanuit de browser, met voorbeeldplaatjes en de duur.
 - **Wachtrijen**: zet bestanden in een vaste volgorde en kies per afbeelding hoeveel seconden die in beeld blijft. Een wachtrij kan doorlopend herhalen of één keer spelen.
+- **Webpagina's**: zet ook websites en dashboards in een wachtrij, tussen je video's en afbeeldingen. Ze draaien live in een browser op de kiosk.
 - **Planning**: kies welke wachtrij op welke dagen en tijden speelt, eventueel alleen binnen een periode. Daarnaast stel je een standaardwachtrij in voor de rest van de tijd.
 - **Nu**: zie wat er op het scherm staat en bedien VLC met vorige, pauze, volgende, stop en herstart. Je kunt ook direct een wachtrij starten.
 - Stopt VLC onverwacht, dan start Kiosk Player hem vanzelf opnieuw.
@@ -81,7 +82,7 @@ sudo ./scripts/install.sh protectiepartners
 
 Het script doet het volgende:
 
-1. Het installeert `python3-flask`, `python3-waitress`, `vlc` en `ffmpeg` uit de standaard Ubuntu-pakketten.
+1. Het installeert `python3-flask`, `python3-waitress`, `vlc` en `ffmpeg` uit de standaard Ubuntu-pakketten, en Chromium (een snap) voor webpagina's als er nog geen browser is. Het zet ook `kiosk-player-deps` neer, zodat Kiosk Player deze onderdelen later zelf kan bijinstalleren (zie *Bijwerken via de website*).
 2. Het kopieert het programma naar `/opt/kiosk-player`.
 3. Het maakt de gegevensmap `~/kiosk-player` voor media, wachtrijen en planning.
 4. Het vraagt welk wachtwoord je voor de webinterface wilt gebruiken.
@@ -102,6 +103,8 @@ Bijwerken kan via **Instellingen → Software-update**. Je ziet daar welke versi
 1. Kies bij **Branch** welke versie je wilt. Meestal is dat *main (standaard)*. Een andere branch kies je om een testversie te proberen. Met **Wat is er nieuw** lees je eerst de changelog van die versie.
 2. Kies **Bijwerken**. Bij een andere branch heet de knop **Deze versie testen**. Kiosk Player downloadt de versie, controleert hem, installeert hem en herstart. Het scherm is dan ongeveer 10 seconden zwart, waarna de pagina vanzelf opnieuw laadt.
 3. Wil je terug, kies dan **Vorige versie terugzetten**.
+
+Ontbreekt er na het bijwerken iets op Ubuntu, zoals Chromium voor webpagina's, dan installeert Kiosk Player dat zelf op de achtergrond. Dat kan alleen voor een vaste lijst: VLC, ffmpeg, Flask, waitress en Chromium. Die lijst staat in `/usr/local/sbin/kiosk-player-deps`, een bestand van root. Het installatiescript geeft de kioskgebruiker toestemming om alleen dat script met sudo te draaien, zonder wachtwoord (`/etc/sudoers.d/kiosk-player`). Iets buiten die lijst vraagt nog steeds om de installatie opnieuw uit te voeren. Hoe het ging, zie je in het logboek op de pagina **Nu** en in `logs/onderdelen.log`.
 
 Start een nieuwe versie niet goed op, dan zet Kiosk Player na drie pogingen vanzelf de vorige versie terug. Dat zie je daarna als melding in het paneel. Je media, wachtrijen, planning en wachtwoord blijven bij elke update bewaard.
 
@@ -156,6 +159,19 @@ Vanaf maandag 00:00 speelt dan automatisch de versie met de PNG.
 
 ---
 
+## Webpagina's
+
+Kies in een wachtrij **Webpagina toevoegen**, vul het adres in en kies hoeveel seconden de pagina in beeld blijft (standaard 30). Je kunt webpagina's en media door elkaar zetten, en de wachtrij daarna gewoon inplannen.
+
+- De pagina draait **live** in een browser op de kiosk: Microsoft Edge op Windows, Chromium op Ubuntu. Animaties, tickers en dashboards die zichzelf verversen werken dus.
+- Elke pagina blijft op de achtergrond open in een eigen tabblad. Komt hij aan de beurt, dan staat hij er meteen, zonder te laden.
+- **Inloggen**: zet de pagina in een wachtrij, start die op de pagina **Nu**, en log op de kiosk zelf in met een toetsenbord en muis. De browser onthoudt dat, ook na een herstart. Zet geen wachtwoord in het adres; dat weigert Kiosk Player.
+- Adressen op het eigen netwerk werken ook, bijvoorbeeld `http://192.168.1.20:3000`.
+- Met **Vorige** en **Volgende** op de pagina **Nu** blader je door de wachtrij. Pauzeren kan bij een webpagina niet.
+- **Geen browser gevonden?** Dan worden webpagina's overgeslagen en speelt de rest van de wachtrij gewoon. Onder **Instellingen → Over deze kiosk** zie je welke browser Kiosk Player gebruikt. Op Ubuntu installeert Kiosk Player Chromium zelf. Staat er in het logboek dat dit niet kan, voer de installatie dan één keer opnieuw uit, of installeer het met `sudo snap install chromium`.
+
+---
+
 ## Hoe de planning werkt
 
 - Een **regel** zegt: speel deze wachtrij op deze dagen, van deze tijd tot deze tijd. Je kunt er een begin- en einddatum aan geven.
@@ -207,7 +223,8 @@ Alle gegevens staan in `~/kiosk-player`, op Windows `%USERPROFILE%\kiosk-player`
   media/          je video's en afbeeldingen
   data.json       wachtrijen, planning en instellingen
   config.json     poort, wachtwoord-hash en de GitHub-repository voor updates
-  logs/           kiosk-player.log en vlc.log (laatste VLC-uitvoer); op Windows ook stderr.log
+  browser/        het browserprofiel voor webpagina's, met de logins die je daar doet
+  logs/           kiosk-player.log, vlc.log en browser.log (laatste uitvoer); op Windows ook stderr.log
 ```
 
 Maak je een **back-up**, kopieer dan die hele map. Wil je de poort wijzigen, pas dan `port` aan in `config.json` en herstart de dienst.
@@ -232,6 +249,9 @@ Kiosk Player start VLC in de sessie van de gebruiker die is ingelogd. Daardoor g
 **Het scherm valt na een tijdje uit.**
 Zet in Ubuntu bij Instellingen → Energie de optie *Scherm leegmaken* op *Nooit*. Op Windows stel je bij Instellingen → Systeem → Energie het scherm en de slaapstand in op *Nooit*. Dat biedt het installatiescript ook aan.
 
+**Een webpagina verschijnt niet.**
+Kijk onder **Instellingen → Over deze kiosk** of er een browser is gevonden, en in het logboek op de pagina **Nu** of er een melding staat. Staat er bij de browser *Niet gevonden*, installeer dan Chromium (Ubuntu) of Edge (Windows). Toont de pagina een inlogscherm, log dan één keer in op de kiosk zelf.
+
 **Een video speelt niet af in de voorvertoning.**
 Sommige formaten, zoals mkv, spelen niet in elke browser. VLC op de kiosk speelt ze wel af.
 
@@ -245,6 +265,8 @@ Sommige formaten, zoals mkv, spelen niet in elke browser. VLC op de kiosk speelt
 - Onder **Instellingen** kun je als VLC-commando alleen `vlc` of `cvlc` invullen, op Windows ook het pad naar vlc.exe in een programmamap. Als extra opties zijn alleen VLC-opties toegestaan die met `--` beginnen. Opties die andere programma's laden of bestanden wegschrijven worden geweigerd.
 - VLC wordt alleen op de kiosk zelf bediend, via een interne poort met een wachtwoord dat elke keer anders is.
 - Kiosk Player weigert als root te draaien. Hij draait altijd als de kioskgebruiker. Op Windows draait hij zonder administratorrechten.
+- Op Ubuntu mag de kioskgebruiker zonder wachtwoord precies één commando als root uitvoeren: `kiosk-player-deps`, dat alleen een vaste lijst onderdelen installeert. Het script en de lijst zijn van root. Een update via de website kan ze dus niet veranderen.
+- Webpagina's moeten met `http://` of `https://` beginnen. Iedereen met het wachtwoord van de webinterface kan dus elke website op het scherm zetten. De browser wordt alleen op de kiosk zelf bediend, via een interne poort op 127.0.0.1.
 - Updates via de website komen alleen uit de ingestelde GitHub-repository (`update_repo` in `config.json`). Iedereen met het wachtwoord van de webinterface kan dus elke branch uit die repository installeren. Geef alleen mensen schrijfrechten op de repository die je dat toevertrouwt.
 
 ---
@@ -254,6 +276,7 @@ Sommige formaten, zoals mkv, spelen niet in elke browser. VLC op de kiosk speelt
 - Het programma is geschreven in Python 3 met Flask en waitress. Op Ubuntu zijn dat de standaardpakketten van Ubuntu 24.04, zonder pip of virtualenv. Op Windows staan ze in een eigen Python-omgeving.
 - Op Ubuntu start systemd Kiosk Player en herstart hem als dat nodig is. Op Windows doet de geplande taak dat met `run.py --supervise`.
 - VLC wordt gestart als `cvlc --fullscreen --loop …`, op Windows als `vlc.exe --intf=dummy --fullscreen …`. Daarbij komt `--extraintf=http`, zodat vorige, volgende en pauze werken en de pagina Nu ziet wat er speelt. De weergavetijd per afbeelding wordt per bestand meegegeven met `:image-duration=N`.
+- Webpagina's draaien in Edge of Chromium in kioskmodus, met een eigen profiel in de gegevensmap. Staat er een webpagina in een wachtrij, dan speelt Kiosk Player de wachtrij zelf af, blok voor blok: video's en afbeeldingen die achter elkaar staan als één afspeellijst in VLC, en elke webpagina als tabblad in de browser. VLC speelt daarbij boven de browser.
 - Elke 5 seconden bepaalt de planner wat er hoort te spelen. Is dat iets anders dan wat VLC speelt, dan start hij VLC opnieuw met de juiste lijst. Een wissel in de planning kan dus tot 5 seconden later op het scherm komen.
 - Wijzig je een wachtrij die op dat moment speelt, dan start VLC direct opnieuw met de nieuwe inhoud.
 - De installatiescripts staan in `scripts/`, het programma in `app/` en de tests in `tests/`. Het versienummer staat in `app/__init__.py`. Na een push naar `main` met een nieuw versienummer maakt GitHub vanzelf de release.

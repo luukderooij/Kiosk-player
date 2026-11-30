@@ -64,7 +64,10 @@ const ICONS = {
   left: '<path d="m15 18-6-6 6-6"/>',
   right: '<path d="m9 18 6-6-6-6"/>',
   upload: '<path d="M12 16V4M6 10l6-6 6 6"/><path d="M4 20h16"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/>',
 };
+const WEB_DEFAULT = 30;
+const hostOf = (url) => { try { return new URL(url).host; } catch { return url; } };
 const icon = (n) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
 
 function fmtDur(s) {
@@ -144,6 +147,7 @@ function queueDuration(q) {
   let total = 0, unknown = false;
   const def = S.all?.settings?.default_image_duration || 10;
   for (const it of q.items) {
+    if (it.url) { total += it.duration || WEB_DEFAULT; continue; }
     const m = S.mediaByName[it.file];
     if (!m) { unknown = true; continue; }
     if (m.kind === "image") total += it.duration || def;
@@ -223,7 +227,9 @@ async function loadState() {
     S.tzOffsetMin = m ? (m[1] === "-" ? -1 : 1) * (+m[2] * 60 + +m[3]) : 0;
     S.clockOffset = Date.parse(st.now) - Date.now();
     const v = st.vlc;
-    S.tc = v && v.length != null ? { time: v.time || 0, length: v.length || 0, at: Date.now(), playing: v.state === "playing" } : null;
+    const w = st.web;
+    S.tc = w && w.remaining != null ? { time: w.duration - w.remaining, length: w.duration, at: Date.now(), playing: true } :
+      v && v.length != null ? { time: v.time || 0, length: v.length || 0, at: Date.now(), playing: v.state === "playing" } : null;
     renderTop();
     if (S.view === "nu") updateNu();
   } catch (e) {
@@ -327,7 +333,8 @@ function updateNu() {
   const mode = nowMode(st);
   const v = st.vlc;
   const idle = st.running && st.source === "idle";
-  const file = v?.filename || null;
+  const web = st.running ? st.web : null;
+  const file = web ? null : v?.filename || null;
 
   // scherm
   const img = $("#scrImg"), off = $("#scrOff");
@@ -339,7 +346,7 @@ function updateNu() {
   } else {
     img.hidden = true;
     img.removeAttribute("src");
-    off.textContent = idle ? "Zwart scherm" : st.running ? "Geen voorbeeld van dit bestand" :
+    off.textContent = idle ? "Zwart scherm" : web ? `Webpagina: ${hostOf(web.url)}` : st.running ? "Geen voorbeeld van dit bestand" :
       mode === "error" ? "VLC start niet. Zie de melding hieronder." : "Er speelt niets. Het scherm toont het bureaublad.";
   }
   $("#scr").classList.toggle("paused", mode === "paused");
@@ -347,16 +354,18 @@ function updateNu() {
   $("#scrBadge").textContent = { live: "Op het scherm", paused: "Gepauzeerd", error: "Storing", off: idle ? "Zwart scherm" : "Niet actief" }[mode];
 
   // titel
-  $("#nowTitle").textContent = idle ? "Zwart scherm" : st.running ? (file || st.queue_name) : "Niets op het scherm";
-  $("#nowMeta").innerHTML = st.running && !idle ? `Uit wachtrij ${esc(st.queue_name)}, ${sourceText(st)}` :
+  $("#nowTitle").textContent = idle ? "Zwart scherm" : web ? (web.title || hostOf(web.url)) :
+    st.running ? (file || st.queue_name) : "Niets op het scherm";
+  $("#nowMeta").innerHTML = web ? `Webpagina <a href="${esc(web.url)}" target="_blank" rel="noopener">${esc(hostOf(web.url))}</a> uit wachtrij ${esc(st.queue_name)}, ${sourceText(st)}` :
+    st.running && !idle ? `Uit wachtrij ${esc(st.queue_name)}, ${sourceText(st)}` :
     idle ? "Er staat niets gepland." : st.desired.queue_id ? "Wacht op VLC." : "Er staat nu niets gepland.";
   updateTimecode();
 
   // knoppen
   const controllable = st.running && !idle && !!v;
-  for (const act of ["prev", "next"]) view.querySelector(`[data-act="${act}"]`).disabled = !controllable;
+  for (const act of ["prev", "next"]) view.querySelector(`[data-act="${act}"]`).disabled = !(controllable || web);
   const bp = $("#btnPause");
-  bp.disabled = !controllable;
+  bp.disabled = !controllable || !!web;
   const paused = v?.state === "paused";
   bp.dataset.act = paused ? "play" : "pause";
   bp.innerHTML = paused ? `${icon("play")}<span>Verder</span>` : `${icon("pause")}<span>Pauze</span>`;
@@ -392,8 +401,9 @@ function updateNu() {
 
   // technisch
   $("#tech").innerHTML = `
-    ${st.running ? `<p class="small muted" style="margin-top:10px">VLC draait als proces ${st.pid}, gestart om ${st.started_at.slice(11, 16)}.</p>` : ""}
+    ${st.pid && st.started_at ? `<p class="small muted" style="margin-top:10px">VLC draait als proces ${st.pid}, gestart om ${st.started_at.slice(11, 16)}.</p>` : ""}
     <pre class="code">${esc(st.command || "VLC draait niet.")}</pre>
+    ${st.browser_command ? `<p class="small muted" style="margin-top:12px">Browser voor webpagina's</p><pre class="code">${esc(st.browser_command)}</pre>` : ""}
     <p class="small muted" style="margin-top:12px">Laatste uitvoer van VLC</p>
     <pre class="code">${esc(S.vlcLog || "–")}</pre>`;
 }
@@ -587,7 +597,7 @@ function renderQueues() {
   if (S.queueSel !== "new" && !queueById(S.queueSel)) selectQueue(queues()[0]?.id || null);
   const qs = queues();
   view.innerHTML = `
-  <div class="page-head"><div><h1>Wachtrijen</h1><p>Een wachtrij is een reeks video's en afbeeldingen die na elkaar op het scherm komen.</p></div></div>
+  <div class="page-head"><div><h1>Wachtrijen</h1><p>Een wachtrij is een reeks video's, afbeeldingen en webpagina's die na elkaar op het scherm komen.</p></div></div>
   <div class="split">
     <ul class="qnav" aria-label="Wachtrijen">
       ${qs.map((q) => `<li><button type="button" data-act="sel" data-id="${q.id}" aria-current="${S.queueSel === q.id}">
@@ -623,7 +633,8 @@ function renderEditor() {
       <label class="check"><input type="checkbox" id="qMute" ${q.mute ? "checked" : ""}><span><b>Geluid uit</b><small>Video's spelen zonder geluid</small></span></label>
     </div>
     <div class="panel-head" style="margin-top:28px;margin-bottom:12px"><h2>Inhoud</h2><span class="muted small" id="qTotal"></span>
-      <button class="btn small" type="button" data-act="add-media">${icon("plus")}Media toevoegen</button></div>
+      <button class="btn small" type="button" data-act="add-media">${icon("plus")}Media toevoegen</button>
+      <button class="btn small" type="button" data-act="add-web">${icon("globe")}Webpagina toevoegen</button></div>
     <ul class="items" id="items"></ul>
     <div class="editor-foot">
       <span class="status" id="qStatus"></span>
@@ -645,20 +656,29 @@ function renderItems() {
   const q = S.draft, el = $("#items");
   const def = S.all.settings.default_image_duration;
   if (!q.items.length) {
-    el.outerHTML = `<ul class="items" id="items"><li style="display:block;padding:24px" class="empty">Deze wachtrij is nog leeg. Kies <b>Media toevoegen</b> om video's en afbeeldingen toe te voegen.</li></ul>`;
+    el.outerHTML = `<ul class="items" id="items"><li style="display:block;padding:24px" class="empty">Deze wachtrij is nog leeg. Kies <b>Media toevoegen</b> voor video's en afbeeldingen, of <b>Webpagina toevoegen</b> voor een website.</li></ul>`;
   } else {
+    const noBrowser = !S.all.info.browser;
     el.innerHTML = q.items.map((it, i) => {
-      const m = S.mediaByName[it.file];
-      const meta = !m ? `<small class="missing">Bestand ontbreekt, wordt overgeslagen</small>` :
+      const m = it.url ? null : S.mediaByName[it.file];
+      const meta = it.url ? (noBrowser ? `<small class="missing">Geen browser op de kiosk, wordt overgeslagen</small>` :
+        `<small title="${esc(it.url)}">Webpagina, ${esc(it.url)}</small>`) :
+        !m ? `<small class="missing">Bestand ontbreekt, wordt overgeslagen</small>` :
         `<small>${m.kind === "video" ? "Video" : "Afbeelding"}${m.width ? `, ${m.width}×${m.height}` : ""}</small>`;
-      const dur = m?.kind === "image" ?
+      const dur = it.url ?
+        `<label class="dur"><input type="number" min="1" max="86400" data-dur="${i}" value="${it.duration ?? ""}" placeholder="${WEB_DEFAULT}" aria-label="Seconden in beeld">sec</label>` :
+        m?.kind === "image" ?
         `<label class="dur"><input type="number" min="1" max="86400" data-dur="${i}" value="${it.duration ?? ""}" placeholder="${def}" aria-label="Seconden in beeld">sec</label>` :
         `<span class="dur num">${m?.duration ? fmtDur(m.duration) : "–"}</span>`;
+      const thumb = it.url ? `<div class="thumb web"><span class="ph">${icon("globe")}</span></div>` : thumbHtml(it.file);
+      const name = it.url ?
+        `<b><button type="button" class="linkish" data-act="edit-web" data-i="${i}" title="Adres of tijd wijzigen">${esc(hostOf(it.url))}</button></b>` :
+        `<b title="${esc(it.file)}">${esc(it.file)}</b>`;
       return `<li draggable="true" data-i="${i}">
         <span class="handle" title="Sleep om te verplaatsen">${icon("grip")}</span>
         <span class="pos">${i + 1}</span>
-        ${thumbHtml(it.file)}
-        <div class="name"><b title="${esc(it.file)}">${esc(it.file)}</b>${meta}</div>
+        ${thumb}
+        <div class="name">${name}${meta}</div>
         ${dur}
         <div class="ops">
           <button class="btn ghost icon small" type="button" data-act="up" data-i="${i}" aria-label="Omhoog" ${i === 0 ? "disabled" : ""}>${icon("up")}</button>
@@ -784,6 +804,38 @@ function pickMedia() {
         markDirty();
         renderItems();
       }
+    },
+  });
+}
+
+function webDialog(index) {
+  const it = index == null ? null : S.draft.items[index];
+  openDialog({
+    title: it ? "Webpagina wijzigen" : "Webpagina toevoegen",
+    body: `<form id="fWeb" novalidate>
+      <label class="field"><span>Adres</span><input type="url" name="url" required maxlength="2000" value="${esc(it?.url || "")}" placeholder="https://www.voorbeeld.nl/dashboard"></label>
+      <label class="field"><span>In beeld</span><div class="row" style="flex-wrap:nowrap"><input type="number" name="duration" min="1" max="86400" value="${it?.duration || WEB_DEFAULT}" class="narrow"><span class="muted">seconden</span></div></label>
+      <p class="hint">De pagina draait live in een browser op de kiosk${S.all.info.platform === "windows" ? " (Microsoft Edge)" : " (Chromium)"}. Moet je inloggen? Start de wachtrij, log één keer in met een toetsenbord en muis op de kiosk, en de browser onthoudt het.</p>
+      ${S.all.info.browser ? "" : `<p class="hint" style="color:var(--live)"><b>Er is nog geen browser gevonden op de kiosk.</b> ${S.all.info.platform === "windows" ? "Installeer Microsoft Edge of Google Chrome." : "Installeer Chromium: sudo snap install chromium"}</p>`}
+    </form>`,
+    foot: `<button class="btn" type="button" data-close>Annuleren</button><button class="btn primary" type="button" data-web-ok>${it ? "Opslaan" : "Toevoegen"}</button>`,
+    onOpen: (d) => {
+      const f = $("#fWeb", d);
+      f.url.focus();
+      f.addEventListener("submit", (e) => { e.preventDefault(); d.querySelector("[data-web-ok]").click(); });
+    },
+    onClick: (e, d) => {
+      if (!e.target.closest("[data-web-ok]")) return;
+      const f = $("#fWeb", d);
+      let url = f.url.value.trim();
+      if (url && !/^[a-z][a-z0-9+.-]*:/i.test(url)) url = "https://" + url;
+      if (!/^https?:\/\/[^\s/]+/i.test(url)) { toast("Vul een webadres in dat begint met http:// of https://", "error"); f.url.focus(); return; }
+      const duration = parseInt(f.duration.value, 10) || WEB_DEFAULT;
+      const item = { url, duration, file: "" };
+      if (it) S.draft.items[index] = item; else S.draft.items.push(item);
+      d.close();
+      markDirty();
+      renderItems();
     },
   });
 }
@@ -1052,6 +1104,7 @@ function renderSettings() {
           <dt>Webpoort</dt><dd>${esc(info.port)}</dd>
           <dt>Max. upload</dt><dd>${esc(info.max_upload_gb)} GB per bestand</dd>
           <dt>ffmpeg</dt><dd>${info.ffmpeg ? "Geïnstalleerd" : "Niet gevonden (geen voorbeeldplaatjes)"}</dd>
+          <dt>Browser</dt><dd>${info.browser ? esc(info.browser) : `Niet gevonden (geen webpagina's)${win ? "" : ". Installeer met: sudo snap install chromium"}`}</dd>
         </dl>
       </section>
     </div>
@@ -1268,6 +1321,8 @@ view.addEventListener("click", async (e) => {
       $("#loopHint").textContent = S.draft.loop ? "Begint na het laatste item weer bij het eerste." : "Na het laatste item gaat de planning verder, of speelt de standaardwachtrij.";
       return markDirty();
     case "add-media": return pickMedia();
+    case "add-web": return webDialog(null);
+    case "edit-web": return webDialog(+t.dataset.i);
     case "up": case "down": {
       const i = +t.dataset.i, j = act === "up" ? i - 1 : i + 1;
       const items = S.draft.items;

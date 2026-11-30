@@ -30,11 +30,14 @@ DATA_DIR="$KIOSK_HOME/kiosk-player"
 PORT="${KIOSK_PORT:-8080}"
 as_user() { sudo -u "$KIOSK_USER" -H env KIOSK_DATA_DIR="$DATA_DIR" "$@"; }
 
-echo "==> Pakketten installeren (Flask, VLC, ffmpeg)"
-apt-get update -qq
-apt-get install -y python3-flask vlc ffmpeg
-if ! apt-get install -y python3-waitress; then
-  echo "    Let op: python3-waitress is niet beschikbaar; Kiosk Player gebruikt dan de ingebouwde webserver."
+echo "==> Onderdelen installeren (Flask, VLC, ffmpeg, Chromium)"
+DEPS_RC=0
+bash "$SCRIPTS/kiosk-player-deps.sh" || DEPS_RC=$?
+if [[ $DEPS_RC -eq 2 ]]; then
+  echo "    Kiosk Player probeert het later zelf opnieuw. Met de hand: sudo kiosk-player-deps"
+elif [[ $DEPS_RC -ne 0 ]]; then
+  echo "De pakketten konden niet worden geïnstalleerd." >&2
+  exit 1
 fi
 
 echo "==> Programma kopiëren naar $APP_DIR"
@@ -60,6 +63,18 @@ PY
 # Verwijderscript buiten de programmamap en van root: het draait met sudo, dus de kioskgebruiker
 # (eigenaar van $APP_DIR) mag het niet kunnen aanpassen.
 install -o root -g root -m 755 "$SCRIPTS/uninstall.sh" /usr/local/sbin/kiosk-player-uninstall
+# Ontbrekende onderdelen later zelf laten installeren, ook na een update via de website: de
+# kioskgebruiker mag alleen dit vaste script van root zonder wachtwoord draaien, zonder argumenten.
+install -o root -g root -m 755 "$SCRIPTS/kiosk-player-deps.sh" /usr/local/sbin/kiosk-player-deps
+SUDOERS_TMP="$(mktemp)"
+printf '%s\n' "# Kiosk Player: ontbrekende onderdelen installeren (vaste lijst in /usr/local/sbin/kiosk-player-deps)." \
+  "$KIOSK_USER ALL=(root) NOPASSWD: /usr/local/sbin/kiosk-player-deps \"\"" > "$SUDOERS_TMP"
+if visudo -cf "$SUDOERS_TMP" >/dev/null; then
+  install -o root -g root -m 440 "$SUDOERS_TMP" /etc/sudoers.d/kiosk-player
+else
+  echo "    Let op: de sudo-regel voor kiosk-player-deps is niet geldig en is overgeslagen."
+fi
+rm -f "$SUDOERS_TMP"
 # De kioskgebruiker is eigenaar, zodat de update via de website app/ kan vervangen.
 chown -R "$KIOSK_USER:$KIOSK_GROUP" "$APP_DIR"
 chmod -R u+rwX,go+rX "$APP_DIR"
